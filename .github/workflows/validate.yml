@@ -19,16 +19,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom CLI
-        run: cargo install isoloom@1.0.1
+        uses: isoloom/isoloom@v5.0.2
+        with:
+          version: v5.0.2
       - name: Spec is valid
         run: isoloom validate
+      - name: Committed outputs match the spec
+        run: isoloom check
 
   terraform:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom CLI
-        run: cargo install isoloom@1.0.1
+        uses: isoloom/isoloom@v5.0.2
+        with:
+          version: v5.0.2
       - name: Generate
         run: isoloom generate
       - uses: hashicorp/setup-terraform@v3
@@ -49,7 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom CLI
-        run: cargo install isoloom@1.0.1
+        uses: isoloom/isoloom@v5.0.2
+        with:
+          version: v5.0.2
       - name: Generate
         run: isoloom generate
       - name: Vagrantfiles parse
