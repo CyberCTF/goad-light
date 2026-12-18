@@ -1,70 +1,67 @@
 ---
+# GOAD-Light, from three bare Windows Server 2019 machines to the lab: two domains
+# (sevenkingdoms.local and its child north.sevenkingdoms.local), a member server with IIS and
+# MSSQL, the users, groups and ACLs, then the lab's security settings and vulnerabilities.
+# Isoloom's controller runs it (isoloom.yml's provision step); the groups each play targets
+# (dc, parent_dc, server, iis, ...) come from isoloom.yml, the per-host data from
+# ../ad/GOAD-Light/data/. Each playbook below also runs on its own.
 
-# Load datas
+# --- Data -----------------------------------------------------------------------------------------
+
 - name: Read the lab's data
   ansible.builtin.import_playbook: data.yml
   vars:
     data_path: "../ad/{{ domain_name }}/data/"
   tags: "data"
 
-# Prepare servers
+# --- Machines -------------------------------------------------------------------------------------
+
 - name: Prepare the machines
   ansible.builtin.import_playbook: build.yml
-# Add monitoring
-# - import_playbook: elk.yml
 
-# --------------------------------------------------------------------
-# VM ready - start insert specific scenario
-# --------------------------------------------------------------------
-# Turn server into DC and load active directory data (users/groups/ou)
-# - import_playbook: ad.yml
-# create main domains, child domain and enroll servers
-
-## AD ----------
 - name: Set the admin password and hostname
   ansible.builtin.import_playbook: ad-servers.yml
-# the domains, with the member server's installs that need none alongside
+
+# --- Domains --------------------------------------------------------------------------------------
+
+# The parent domain, then the child; srv02 installs IIS and SSMS meanwhile (they need no domain).
 - name: Create the domains
   ansible.builtin.import_playbook: ad-domains.yml
+
 - name: Join the member servers
   ansible.builtin.import_playbook: ad-members.yml
-# create the trust relationships
-# import the ad datas : users/groups...
+
 - name: Load the domains' users, groups and OUs
   ansible.builtin.import_playbook: ad-data.yml
-# set the GMAS accounts
+
 - name: Set the gMSA accounts
   ansible.builtin.import_playbook: ad-gmsa.yml
-# install LAPS
+
 - name: Create the local users
   ansible.builtin.import_playbook: localusers.yml
-## MSSQL + IIS  ----------
-# configure servers vulns (done in the middle of ad install to let time before install relations and acl)
-# - import_playbook: servers.yml
-## AD - servers localgroup + rdp + inter domain relations & acl
-# set the rights and the group domains relations
+
 - name: Set the rights and cross-domain groups
   ansible.builtin.import_playbook: ad-relations.yml
-# set adcs
+
 - name: Set up ADCS
   ansible.builtin.import_playbook: adcs.yml
-# set the ACL
+
 - name: Set the ACLs
   ansible.builtin.import_playbook: ad-acl.yml
 
-## SERVERS ---------
-### MSSQL + IIS  ----------
-# configure servers vulns (done in the midle of ad install to let time before install relations and acl)
+# --- Servers --------------------------------------------------------------------------------------
+
+# MSSQL (it installs as a domain admin, so after the domains), its links and WebDAV. IIS and SSMS,
+# installed already, are only checked.
 - name: Install MSSQL, IIS and WebDAV
   ansible.builtin.import_playbook: servers.yml
 
-## SECURITY -----
-# --------------------------------------------------------------------
-# specifics security linked to the scenario are here
+# --- The lab's scenario ---------------------------------------------------------------------------
+
+# Per host, from config.json: its security settings, then its vulnerabilities and scripts.
 - name: Apply the security settings
   ansible.builtin.import_playbook: security.yml
-# --------------------------------------------------------------------
-# specifics vulns linked to the scenario are here
+
 - name: Apply the vulnerabilities
   ansible.builtin.import_playbook: vulnerabilities.yml
 
