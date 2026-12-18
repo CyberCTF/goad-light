@@ -20,8 +20,8 @@
 
 ## AD ----------
 - import_playbook: ad-servers.yml
-- import_playbook: ad-parent_domain.yml
-- import_playbook: ad-child_domain.yml
+# the domains, with the member server's installs that need none alongside
+- import_playbook: ad-domains.yml
 - import_playbook: ad-members.yml
 # create the trust relationships
 - import_playbook: ad-trusts.yml
