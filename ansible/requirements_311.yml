@@ -7,10 +7,6 @@ collections:
     version: 2.5.0
   - name: community.windows
     version: 2.3.0
-  - name: community.general
-    version: 14.1.0
-  - name: community.crypto
-    version: 3.7.0
   - name: chocolatey.chocolatey
     version: 1.6.0
   - name: ansible.posix
