@@ -13,13 +13,19 @@ own Ansible playbooks build the lab from a controller.
 
 ## Run it
 
+In the Cyber CTF launcher (2.3.0 or later), or by hand:
+
 ```bash
 isoloom generate
 cd .isoloom/vagrant && vagrant up
 ```
 
-Built end to end this way on VirtualBox, with no failed task. About 13 GB of memory (11.7 GB for
-the three machines, 1 GB for the controller). Lab guide: the
+Built end to end with Isoloom 5.0.2 and Isothrum 6.2.1 on libvirt (KVM), and earlier on
+VirtualBox, with no failed task. About 13 GB of memory (11.7 GB for the three machines, 1 GB for
+the controller), and about 75 minutes the first time: 12 to boot the VMs, then about an hour of
+GOAD's Ansible (the Windows box, about 7 GB, is downloaded once before that). Most of that hour
+is Windows itself: promoting the two domain controllers and their reboots, then IIS, MSSQL and
+SSMS; `ansible/ansible.cfg` prints each task's time. Lab guide: the
 [GOAD documentation](https://orange-cyberdefense.github.io/GOAD/).
 
 ## Licence
