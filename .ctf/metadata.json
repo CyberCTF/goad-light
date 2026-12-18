@@ -10,6 +10,7 @@
     "vmware_desktop",
     "parallels",
     "vmware_esxi",
+    "libvirt",
     "aws",
     "azure"
   ]
