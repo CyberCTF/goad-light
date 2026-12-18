@@ -18,7 +18,7 @@
     domain_password: "{{lab.domains[domain].domain_password}}"
 
 - name: GMSA hosts
-  hosts: server, workstation
+  hosts: server
   roles:
   - { role: 'gmsa_hosts', tags: 'gmsa'}
   vars:

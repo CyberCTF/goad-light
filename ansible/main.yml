@@ -24,13 +24,11 @@
 - import_playbook: ad-domains.yml
 - import_playbook: ad-members.yml
 # create the trust relationships
-- import_playbook: ad-trusts.yml
 # import the ad datas : users/groups...
 - import_playbook: ad-data.yml
 # set the GMAS accounts
 - import_playbook: ad-gmsa.yml
 # install LAPS
-- import_playbook: laps.yml
 - import_playbook: localusers.yml
 ## MSSQL + IIS  ----------
 # configure servers vulns (done in the middle of ad install to let time before install relations and acl)
