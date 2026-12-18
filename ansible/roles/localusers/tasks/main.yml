@@ -1,3 +1,4 @@
+---
 - name: "Create local users"
   ansible.windows.win_user:
     name: "{{ item.key }}"

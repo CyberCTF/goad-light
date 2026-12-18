@@ -1,2 +1,3 @@
-- name: Play task {{ps_script}}
-  script: "{{ps_script}}"
+---
+- name: Play task {{ ps_script }}
+  ansible.builtin.script: "{{ ps_script }}"

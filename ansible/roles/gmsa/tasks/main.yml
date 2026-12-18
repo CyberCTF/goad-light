@@ -1,3 +1,4 @@
+---
 # $gMSA_Name = 'gmsaWWW'
 # $gMSA_FQDN = 'gmsaWWW.contoso.com'
 # $gMSA_SPNs = 'http/www', 'http/www.contoso.com'
@@ -26,13 +27,13 @@
       $gMSA_HostsGroup = $gMSA_HostNames | ForEach-Object { Get-ADComputer -Identity $_ }
       New-ADServiceAccount -Name $gMSA_Name -DNSHostName $gMSA_FQDN -PrincipalsAllowedToRetrieveManagedPassword $gMSA_HostsGroup -ServicePrincipalNames $gMSA_SPNs
     parameters:
-      gMSA_Name: "{{item.value.gMSA_Name}}"
-      gMSA_FQDN: "{{item.value.gMSA_FQDN}}"
-      gMSA_SPNs: "{{item.value.gMSA_SPNs}}"
-      gMSA_HostNames: "{{item.value.gMSA_HostNames}}"
+      gMSA_Name: "{{ item.value.gMSA_Name }}"
+      gMSA_FQDN: "{{ item.value.gMSA_FQDN }}"
+      gMSA_SPNs: "{{ item.value.gMSA_SPNs }}"
+      gMSA_HostNames: "{{ item.value.gMSA_HostNames }}"
   vars:
-    ansible_become: yes
+    ansible_become: true
     ansible_become_method: runas
-    ansible_become_user: "{{domain_username}}"
-    ansible_become_password: "{{domain_password}}"
+    ansible_become_user: "{{ domain_username }}"
+    ansible_become_password: "{{ domain_password }}"
   with_dict: "{{ ad_gmsa }}"

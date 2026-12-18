@@ -1,3 +1,4 @@
+---
 # acl : $for, $to, $right, $inheritance
 ## acl values :
 # AccessSystemSecurity
@@ -18,7 +19,7 @@
 # Synchronize
 # WriteDacl
 # WriteOwner
-# WriteProperty 
+# WriteProperty
 
 ## extend rights
 # "00299570-246d-11d0-a768-00aa006e0529" {$right = "User-Force-Change-Password"}
@@ -111,15 +112,15 @@
 # DS-Write-Partition-Secrets                    fe22431d-3aba-449c-9ff9-2d41fc97132e
 # DS-Validated-Write-Computer                   cbcc2342-ae9b-442a-8a18-a076ecc849ca
 
-# acl extended values allowed : 
-# Ext-User-Force-Change-Password', 'Ext-Self-Self-Membership', 'Ext-Write-Self-Membership'
+# acl extended values allowed :
+# Ext-User-Force-Change-Password', 'Ext-Self-Self-Membership', 'Ext-Write-Self-Membership'
 # ACL abuse scenarios
 # https://sensepost.com/blog/2020/ace-to-rce/
 # https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/abusing-active-directory-acls-aces
 # https://adsecurity.org/?p=3658
-# https://docs.microsoft.com/en-us/previous-versions/tn-archive/ff405676(v=msdn.10)
+# https://docs.microsoft.com/en-us/previous-versions/tn-archive/ff405676(v=msdn.10)
 
-- name: set acl 
+- name: Set acl
   ansible.windows.win_powershell:
     script: |
       [CmdletBinding()]
@@ -197,13 +198,13 @@
         $Ansible.Changed = $true
       }
     parameters:
-      for: "{{item.value.for}}"
-      to: "{{item.value.to}}"
-      right: "{{item.value.right}}"
-      inheritance: "{{item.value.inheritance}}"
+      for: "{{ item.value.for }}"
+      to: "{{ item.value.to }}"
+      right: "{{ item.value.right }}"
+      inheritance: "{{ item.value.inheritance }}"
   vars:
-    ansible_become: yes
-    ansible_become_method: runas
-    ansible_become_user: "{{domain_username}}"
-    ansible_become_password: "{{domain_password}}"
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: "{{ domain_username }}"
+    ansible_become_password: "{{ domain_password }}"
   with_dict: "{{ ad_acls }}"

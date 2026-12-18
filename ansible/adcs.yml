@@ -1,18 +1,19 @@
 ---
 # Load datas
-- import_playbook: data.yml
+- name: Read the lab's data
+  ansible.builtin.import_playbook: data.yml
   vars:
-    data_path: "../ad/{{domain_name}}/data/"
-  tags: 'data'
+    data_path: "../ad/{{ domain_name }}/data/"
+  tags: "data"
 # set AD datas ==================================================================================================
 
 - name: ADCS
   hosts: adcs
   roles:
-  - { role: 'adcs', tags: 'adcs'}
+    - { role: "adcs", tags: "adcs" }
   vars:
-    domain: "{{lab.hosts[dict_key].domain}}"
-    domain_username: "{{domain}}\\{{admin_user}}"
-    domain_password: "{{lab.domains[domain].domain_password}}"
-    ca_common_name: "{{lab.domains[domain].netbios_name}}-CA"
-    ca_web_enrollment: "{{lab.domains[domain].ca_web_enrollment | default(true)}}"
+    domain: "{{ lab.hosts[dict_key].domain }}"
+    domain_username: "{{ domain }}\\{{ admin_user }}"
+    domain_password: "{{ lab.domains[domain].domain_password }}"
+    ca_common_name: "{{ lab.domains[domain].netbios_name }}-CA"
+    ca_web_enrollment: "{{ lab.domains[domain].ca_web_enrollment | default(true) }}"

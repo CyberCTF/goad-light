@@ -1,10 +1,11 @@
+---
 # GOAD / NHA
 sql_instance_name: SQLEXPRESS
 sql_version: MSSQL_2019
 
 # SCCM
-#sql_instance_name: MSSQLSERVER
-#sql_version: MSSQL_2022
+# sql_instance_name: MSSQLSERVER
+# sql_version: MSSQL_2022
 
 # SQL2019-SSEI-Expr.exe
 # Microsoft's permanent link: the direct file path changes over time.

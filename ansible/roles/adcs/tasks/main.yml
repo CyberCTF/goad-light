@@ -1,16 +1,17 @@
+---
 - name: Install ADCS
-  win_feature:
+  ansible.windows.win_feature:
     name: AD-Certificate
     state: present
-    include_sub_features: yes
-    include_management_tools: yes
+    include_sub_features: true
+    include_management_tools: true
   register: win_feature
 
 - name: Install-WindowsFeature ADCS-Cert-Authority
   ansible.windows.win_feature:
     name: ADCS-Cert-Authority
     state: present
-    include_management_tools: yes
+    include_management_tools: true
 
 - name: Install-WindowsFeature ADCS-Web-Enrollment
   ansible.windows.win_feature:
@@ -42,9 +43,9 @@
       }
     error_action: stop
     parameters:
-      domain_username: "{{domain_username}}"
-      domain_password: "{{domain_password}}"
-      ca_common_name: "{{ca_common_name}}"
+      domain_username: "{{ domain_username }}"
+      domain_password: "{{ domain_password }}"
+      ca_common_name: "{{ ca_common_name }}"
 
 # ESC 8
 # ignore error if already installed

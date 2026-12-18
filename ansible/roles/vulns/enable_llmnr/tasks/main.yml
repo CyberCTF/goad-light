@@ -1,3 +1,4 @@
+---
 - name: "Enable LLMNR protocol"
   ansible.windows.win_powershell:
     script: |

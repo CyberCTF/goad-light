@@ -1,4 +1,5 @@
-- name: set password policy
+---
+- name: Set password policy
   ansible.windows.win_powershell:
     script: |
       [CmdletBinding()]
@@ -22,8 +23,8 @@
       Set-ADDefaultDomainPasswordPolicy -Identity $Domain -AuthType Negotiate -LockoutDuration $LockoutDuration -LockoutObservationWindow $LockoutObservationWindow -LockoutThreshold $LockoutThreshold -ComplexityEnabled $ComplexityEnabled -ReversibleEncryptionEnabled $False -MinPasswordLength $MinPasswordLength -MaxPasswordAge "10675199.00:00:00"
     error_action: stop
     parameters:
-      LockoutThreshold: "{{try_before_lock}}"
-      MinPasswordLength: "{{pass_length}}"
-      LockoutDuration: "{{lock_duration}}"
-      LockoutObservationWindow: "{{lock_observation}}"
-      ComplexityEnabled: "{{complexity}}"
+      LockoutThreshold: "{{ try_before_lock }}"
+      MinPasswordLength: "{{ pass_length }}"
+      LockoutDuration: "{{ lock_duration }}"
+      LockoutObservationWindow: "{{ lock_observation }}"
+      ComplexityEnabled: "{{ complexity }}"

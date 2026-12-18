@@ -1,10 +1,11 @@
-- name: "Add share folder users change {{type}} : {{perm}} rights"
+---
+- name: "Set the share folder's rights for its users: {{ [type, perm] | join(' ') }}"
   ansible.windows.win_acl:
-    path: "{{path}}"
-    user: "{{share_user}}"
-    rights: "{{perm}}"
-    type: "{{type}}"
+    path: "{{ path }}"
+    user: "{{ share_user }}"
+    rights: "{{ perm }}"
+    type: "{{ type }}"
     state: present
-  loop: "{{users}}"
+  loop: "{{ users }}"
   loop_control:
     loop_var: share_user

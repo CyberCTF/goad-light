@@ -1,57 +1,72 @@
 ---
 
 # Load datas
-- import_playbook: data.yml
+- name: Read the lab's data
+  ansible.builtin.import_playbook: data.yml
   vars:
-    data_path: "../ad/{{domain_name}}/data/"
-  tags: 'data'
+    data_path: "../ad/{{ domain_name }}/data/"
+  tags: "data"
 
 # Prepare servers
-- import_playbook: build.yml
+- name: Prepare the machines
+  ansible.builtin.import_playbook: build.yml
 # Add monitoring
-#- import_playbook: elk.yml
+# - import_playbook: elk.yml
 
 # --------------------------------------------------------------------
 # VM ready - start insert specific scenario
 # --------------------------------------------------------------------
 # Turn server into DC and load active directory data (users/groups/ou)
-#- import_playbook: ad.yml
+# - import_playbook: ad.yml
 # create main domains, child domain and enroll servers
 
 ## AD ----------
-- import_playbook: ad-servers.yml
+- name: Set the admin password and hostname
+  ansible.builtin.import_playbook: ad-servers.yml
 # the domains, with the member server's installs that need none alongside
-- import_playbook: ad-domains.yml
-- import_playbook: ad-members.yml
+- name: Create the domains
+  ansible.builtin.import_playbook: ad-domains.yml
+- name: Join the member servers
+  ansible.builtin.import_playbook: ad-members.yml
 # create the trust relationships
 # import the ad datas : users/groups...
-- import_playbook: ad-data.yml
+- name: Load the domains' users, groups and OUs
+  ansible.builtin.import_playbook: ad-data.yml
 # set the GMAS accounts
-- import_playbook: ad-gmsa.yml
+- name: Set the gMSA accounts
+  ansible.builtin.import_playbook: ad-gmsa.yml
 # install LAPS
-- import_playbook: localusers.yml
+- name: Create the local users
+  ansible.builtin.import_playbook: localusers.yml
 ## MSSQL + IIS  ----------
 # configure servers vulns (done in the middle of ad install to let time before install relations and acl)
-#- import_playbook: servers.yml
-## AD - servers localgroup + rdp + inter domain relations & acl
+# - import_playbook: servers.yml
+## AD - servers localgroup + rdp + inter domain relations & acl
 # set the rights and the group domains relations
-- import_playbook: ad-relations.yml
+- name: Set the rights and cross-domain groups
+  ansible.builtin.import_playbook: ad-relations.yml
 # set adcs
-- import_playbook: adcs.yml
+- name: Set up ADCS
+  ansible.builtin.import_playbook: adcs.yml
 # set the ACL
-- import_playbook: ad-acl.yml
+- name: Set the ACLs
+  ansible.builtin.import_playbook: ad-acl.yml
 
-## SERVERS ---------
+## SERVERS ---------
 ### MSSQL + IIS  ----------
 # configure servers vulns (done in the midle of ad install to let time before install relations and acl)
-- import_playbook: servers.yml
+- name: Install MSSQL, IIS and WebDAV
+  ansible.builtin.import_playbook: servers.yml
 
 ## SECURITY -----
 # --------------------------------------------------------------------
 # specifics security linked to the scenario are here
-- import_playbook: security.yml
+- name: Apply the security settings
+  ansible.builtin.import_playbook: security.yml
 # --------------------------------------------------------------------
 # specifics vulns linked to the scenario are here
-- import_playbook: vulnerabilities.yml
+- name: Apply the vulnerabilities
+  ansible.builtin.import_playbook: vulnerabilities.yml
 
-- import_playbook: reboot.yml
+- name: Reboot all machines
+  ansible.builtin.import_playbook: reboot.yml
