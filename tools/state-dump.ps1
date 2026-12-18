@@ -573,7 +573,8 @@ if ($CheckPasswords -and $lab) {
             $ctx = New-Object System.DirectoryServices.AccountManagement.PrincipalContext 'Machine'
             foreach ($h in $lab.hosts.PSObject.Properties | Where-Object { $_.Value.hostname -eq $env:COMPUTERNAME }) {
                 Add-Line 'passwords' 'local administrator' ($(if ($ctx.ValidateCredentials('Administrator', $h.Value.local_admin_password)) { 'ok' } else { 'WRONG' }))
-                foreach ($u in @($h.Value.local_users.PSObject.Properties)) {
+                # A host without local_users has none to try (a missing key would loop once on nothing).
+                foreach ($u in @($h.Value.local_users.PSObject.Properties | Where-Object { $_ })) {
                     Add-Line 'passwords' "local $($u.Name)" ($(if ($ctx.ValidateCredentials($u.Name, $u.Value.password)) { 'ok' } else { 'WRONG' }))
                 }
             }
