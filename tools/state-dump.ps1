@@ -177,8 +177,9 @@ Invoke-Section 'services' {
     foreach ($s in Get-CimInstance Win32_Service) {
         Add-Line 'services' $s.Name "start $($s.StartMode); account $($s.StartName)"
     }
-    # Whether a service runs is only stable for the ones set to start automatically.
-    foreach ($s in Get-CimInstance Win32_Service | Where-Object { $_.StartMode -eq 'Auto' -and -not $_.DelayedAutoStart }) {
+    # Whether a service runs is only stable for the ones set to start automatically, and not
+    # for those Windows also starts on a trigger (they stop when idle: RemoteRegistry).
+    foreach ($s in Get-CimInstance Win32_Service | Where-Object { $_.StartMode -eq 'Auto' -and -not $_.DelayedAutoStart -and -not (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($_.Name)\TriggerInfo") }) {
         Add-Line 'services running' $s.Name $s.State
     }
 }
