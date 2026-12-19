@@ -5,7 +5,7 @@
 # Isoloom's controller runs it (isoloom.yml's provision step).
 #
 # Ansible only orchestrates. The work is PowerShell run on each machine (ansible/scripts, one
-# script per phase), from the lab's data (../ad/GOAD-Light/data/config.json) copied there once.
+# script per phase), from the lab's data (../ad/data/config.json) copied there once.
 # The phases split where Windows must restart: hostname, promotion, domain join. Every machine
 # goes at its own pace (strategy free): where one needs another (the child domain needs the
 # forest, the member server its domain and its users, the forest's DNS the child domain), its
@@ -29,7 +29,7 @@
   # A machine that fails stops only itself here (any_errors_fatal does not work with strategy
   # free): the plays after this one assume a finished lab, so they check that none failed first.
   vars_files:
-    - "../ad/{{ domain_name }}/data/config.json"
+    - "../ad/data/config.json"
     - vars.yml
   tasks:
     - name: Send the scripts and the lab's data
@@ -46,7 +46,7 @@
   gather_facts: false
   strategy: free
   vars_files:
-    - "../ad/{{ domain_name }}/data/config.json"
+    - "../ad/data/config.json"
     - vars.yml
   tasks:
     - name: Stop if a machine failed earlier (strategy free does not stop the others)
@@ -73,7 +73,7 @@
   hosts: domain
   gather_facts: false
   vars_files:
-    - "../ad/{{ domain_name }}/data/config.json"
+    - "../ad/data/config.json"
     - vars.yml
   tasks:
     - name: Stop if a machine failed earlier (strategy free does not stop the others)

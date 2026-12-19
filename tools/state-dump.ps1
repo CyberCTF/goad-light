@@ -12,7 +12,7 @@
   are dropped, and no timestamp is printed. A section that can't be read prints
   `<section> | ERROR | <message>` instead of stopping the dump.
 
-  -Config, the lab's config.json (C:\isoloom\ad\GOAD-Light\data\config.json inside the
+  -Config, the lab's config.json (C:\isoloom\ad\data\config.json inside the
   machines), adds what needs the lab's data: MSSQL is read as `sa` (and the login proves
   sa's password), and with -CheckPasswords every user's password in it is tried. Trying a
   password is a logon: it updates the account's last-logon attributes (not configuration, and
@@ -24,7 +24,7 @@
 
 .EXAMPLE
   vagrant upload tools/state-dump.ps1 C:\Windows\Temp\state-dump.ps1 dc01
-  vagrant winrm -e dc01 -c "& C:\Windows\Temp\state-dump.ps1 -Config C:\isoloom\ad\GOAD-Light\data\config.json -CheckPasswords"
+  vagrant winrm -e dc01 -c "& C:\Windows\Temp\state-dump.ps1 -Config C:\isoloom\ad\data\config.json -CheckPasswords"
 #>
 [CmdletBinding()]
 param(

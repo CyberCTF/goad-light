@@ -51,19 +51,19 @@
 
 - name: Send this machine's lab files
   ansible.windows.win_copy:
-    src: "../ad/{{ domain_name }}/files/{{ dict_key }}/"
+    src: "../ad/files/{{ dict_key }}/"
     dest: "{{ goad_root }}\\files\\{{ dict_key }}\\"
-  when: (playbook_dir ~ '/../ad/' ~ domain_name ~ '/files/' ~ dict_key) is directory
+  when: (playbook_dir ~ '/../ad/files/' ~ dict_key) is directory
 
 - name: Send the lab's scripts this machine runs
   ansible.windows.win_copy:
-    src: "../ad/{{ domain_name }}/scripts/{{ item }}"
+    src: "../ad/scripts/{{ item }}"
     dest: "{{ goad_root }}\\lab-scripts\\"
   loop: "{{ lab.hosts[dict_key].scripts | default([]) }}"
 
 - name: Send the lab's data
   ansible.windows.win_copy:
-    src: "../ad/{{ domain_name }}/data/config.json"
+    src: "../ad/data/config.json"
     dest: "{{ goad_root }}\\config.json"
 
 - name: Send the controller's values (run.json)
