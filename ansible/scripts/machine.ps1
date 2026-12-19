@@ -5,6 +5,8 @@
 
 $reboot = $false
 $isDc = $Me.type -eq 'dc'
+# A DC's first phase: the gallery's modules come meanwhile (a member server's come with its software).
+$modules = if ($isDc) { Start-PsModuleJob }
 $isPromoted = (Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4
 
 # Keyboard layouts: the machine's list and, as the keyboard role wrote it, the same list under
@@ -61,6 +63,7 @@ if ($env:COMPUTERNAME -ne $Me.hostname -and -not (Test-PendingRename)) {
     Set-Changed "hostname $($Me.hostname)"
 }
 if (Test-PendingRename) { $reboot = $true }
+if ($modules) { Wait-PsModuleJob $modules }
 
 Complete-Phase
 [pscustomobject]@{ reboot_required = $reboot }

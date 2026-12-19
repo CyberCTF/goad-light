@@ -288,6 +288,43 @@ function Install-PsModule {
     Set-Changed "module $Name"
 }
 
+# The gallery's modules this machine's later phases use (settings: ComputerManagementDsc and
+# xNetworking, and on a DC xDnsServer and ActiveDirectoryDsc), installed by a background job while
+# the first phase does its own work; Wait-PsModuleJob, at that phase's end, reports what it did.
+# The same steps as Install-ModuleTooling and Install-PsModule, which then find them in place.
+function Start-PsModuleJob {
+    $names = @('ComputerManagementDsc', 'xNetworking')
+    if ($Me.type -eq 'dc') { $names += 'xDnsServer', 'ActiveDirectoryDsc' }
+    Write-Step "gallery modules ($($names -join ', ')): installing in the background"
+    Start-Job -Name 'gallery modules' -ScriptBlock {
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        if (-not (Get-PackageProvider -ListAvailable -Name NuGet -ErrorAction SilentlyContinue | Where-Object { $_.Version -ge [version]'2.8.5.201' })) {
+            Install-PackageProvider -Name NuGet -Force | Out-Null
+            'NuGet package provider'
+        }
+        if (-not (Get-Module -ListAvailable -Name PowerShellGet | Where-Object { $_.Version -ge [version]'2.0' })) {
+            Install-Module PowerShellGet -Force
+            'PowerShellGet'
+        }
+        foreach ($name in $using:names) {
+            if (Get-Module -ListAvailable -Name $name) { continue }
+            Install-Module -Name $name -Force -Repository PSGallery
+            "module $name"
+        }
+    }
+}
+
+function Wait-PsModuleJob {
+    param($Job)
+    $Job | Wait-Job | Out-Null
+    $said = @($Job | Receive-Job -ErrorAction SilentlyContinue -ErrorVariable failed 2>&1)
+    if ($Job.State -ne 'Completed' -or $failed) { throw "gallery modules failed: $((@($said) + @($failed)) -join ' ')" }
+    foreach ($line in $said) { Set-Changed "$line" }
+    if (-not $said) { Write-Step 'gallery modules in place' }
+}
+
 # NuGet and a current PowerShellGet first: the inbox PowerShellGet fails on the gallery's license
 # prompts (the common role's reason).
 function Install-ModuleTooling {

@@ -26,6 +26,7 @@ $download = {
     "downloaded $dest"
 }
 $jobs = @()
+$modules = Start-PsModuleJob
 if ($groups -contains 'mssql_ssms') {
     Write-Step 'SSMS: download and install, in the background'
     $ssmsUrl = $Run.ssms_url; $dest = "$sqlDir\SSMS20_installer.exe"
@@ -144,6 +145,7 @@ foreach ($j in $jobs) {
     if ($j.Name -eq 'SSMS' -and $said) { $reboot = $true }
 }
 
+Wait-PsModuleJob $modules
 if (Test-PendingRename) { $reboot = $true }
 Complete-Phase
 [pscustomobject]@{ reboot_required = $reboot }
