@@ -139,6 +139,22 @@ function Wait-Until {
 # Whether a domain's DC serves LDAP: an anonymous read of its RootDSE (allowed without an account),
 # its naming context set. No credentials, so polling it can't count bad logons toward a lockout.
 # (PowerShell adapts DirectoryEntry: its own members are reached through psbase.)
+# The ActiveDirectory module, with its AD: drive, which needs AD Web Services serving this DC: on a
+# DC just promoted ADWS starts minutes after AD ("could not service it, will retry"), and the import
+# fails meanwhile. A failed import is unloaded and tried again.
+function Import-AdModule {
+    Wait-Until 'AD Web Services (the ActiveDirectory module and its AD: drive)' -Minutes 15 -Every 10 {
+        try {
+            Import-Module ActiveDirectory -Verbose:$false -ErrorAction Stop
+            Get-PSDrive -Name AD -ErrorAction Stop | Out-Null
+            $true
+        } catch {
+            Remove-Module ActiveDirectory -Force -ErrorAction SilentlyContinue
+            throw
+        }
+    }
+}
+
 # The DC locator's answer for a domain (what a promotion or a join asks first), without credentials.
 function Test-DcLocator([string]$Domain) {
     $out = & nltest.exe "/dsgetdc:$Domain" /force 2>&1

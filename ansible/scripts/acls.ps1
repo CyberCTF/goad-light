@@ -2,7 +2,7 @@
 # the domain admin (become) after domain-data.ps1, as GOAD's role ran: the objects the ACLs name
 # exist by then, and the domain admin's logon leaves the profile GOAD's lab has.
 . "$PSScriptRoot\common.ps1"
-Import-Module ActiveDirectory -Verbose:$false  # also gives the AD: drive
+Import-AdModule
 
 $aclValues = 'AccessSystemSecurity', 'CreateChild', 'Delete', 'DeleteChild', 'DeleteTree', 'ExtendedRight', 'GenericAll', 'GenericExecute', 'GenericRead', 'GenericWrite', 'ListChildren', 'ListObject', 'ReadControl', 'ReadProperty', 'Self', 'Synchronize', 'WriteDacl', 'WriteOwner', 'WriteProperty'
 $aclExtended = @{

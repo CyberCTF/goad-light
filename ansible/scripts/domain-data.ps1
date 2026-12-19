@@ -6,7 +6,7 @@
 # are created as the connecting user, users with the domain admin's credential, OUs by DSC
 # (as SYSTEM).
 . "$PSScriptRoot\common.ps1"
-Import-Module ActiveDirectory -Verbose:$false
+Import-AdModule
 
 $adminCred = Get-DomainAdminCredential $MyDomain
 $isParent = $Lab.domains.PSObject.Properties.Name -notcontains (($MyDomain -split '\.', 2)[1])

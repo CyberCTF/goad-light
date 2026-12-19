@@ -2,7 +2,7 @@
 # PowerShell as GOAD's ps role ran them. A script that sets up a computer account
 # (Set-ADComputer -Identity "x$") waits for that computer to have joined.
 . "$PSScriptRoot\common.ps1"
-Import-Module ActiveDirectory -Verbose:$false
+Import-AdModule
 
 $done = Join-Path $GoadRoot 'done'
 New-Item -ItemType Directory -Path $done -Force | Out-Null
