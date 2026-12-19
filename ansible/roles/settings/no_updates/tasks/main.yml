@@ -1,3 +1,0 @@
----
-- name: Disable windows update
-  ansible.builtin.script: noupdate.ps1

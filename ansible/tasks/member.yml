@@ -1,0 +1,51 @@
+---
+# A member server (srv02): all it can do without its domain comes first, while the DCs promote,
+# then one restart for the hostname and the installs, the join, and MSSQL once its domain's
+# users exist.
+- name: Install IIS, SSMS and MSSQL's media
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: member-software
+    goad_restart_now: false
+
+- name: Apply the settings and vulnerabilities
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: settings
+    goad_restart_now: false
+
+- name: Prepare the machine
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: machine
+
+- name: Join the domain
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: member-join
+    goad_ready: "{{ goad_ready_member }}"
+
+- name: Fill the local groups
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: member-domain
+    goad_ready: "{{ goad_ready_member }}"
+
+# Setup runs with the domain admin's network credentials (new_credentials), as GOAD did: the
+# connecting user stays the local one, and setup makes it a sysadmin as well.
+- name: Install and configure MSSQL
+  ansible.windows.win_powershell:
+    script: "& '{{ goad_root }}\\scripts\\mssql.ps1'"
+  vars:
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: "{{ goad_admin }}"
+    ansible_become_password: "{{ goad_admin_password }}"
+    ansible_become_flags: logon_type=new_credentials logon_flags=netcredentials_only
+  register: goad_mssql
+  when: "'mssql' in group_names"
+
+- name: Show what the MSSQL phase did
+  ansible.builtin.debug:
+    msg: "{{ goad_mssql.host_out.splitlines() }}"
+  when: goad_mssql is not skipped

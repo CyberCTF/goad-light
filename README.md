@@ -2,8 +2,11 @@
 
 GOAD-Light by [Orange Cyberdefense](https://github.com/Orange-Cyberdefense/GOAD): one forest, two
 domains, three Windows Server 2019 machines. This repository runs it with
-[Isoloom](https://www.isoloom.com): [`isoloom.yml`](isoloom.yml) describes the machines, and GOAD's
-own Ansible playbooks build the lab from a controller.
+[Isoloom](https://www.isoloom.com): [`isoloom.yml`](isoloom.yml) describes the machines, and a
+controller builds the lab with [`ansible/main.yml`](ansible/main.yml): Ansible sends each machine
+its PowerShell scripts ([`ansible/scripts`](ansible/scripts)) and GOAD's data
+([`config.json`](ad/GOAD-Light/data/config.json)), runs them phase by phase and restarts the
+machines where Windows needs it.
 
 | Machine | Name | Domain |
 | --- | --- | --- |

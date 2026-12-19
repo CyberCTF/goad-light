@@ -1,5 +1,0 @@
----
-- name: Account is sensitive
-  # Quoted, so the command keeps the trailing space it had as a block.
-  ansible.windows.win_shell: "Set-ADUser -Identity \"{{ item.value.account }}\" -AccountNotDelegated $true \n"
-  with_dict: "{{ security_vars }}"

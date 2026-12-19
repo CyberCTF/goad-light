@@ -1,0 +1,49 @@
+---
+# The forest root's DC (dc01). Its promotion comes first: the child domain waits for it.
+- name: Prepare the machine
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: machine
+
+- name: Create the forest
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: promote
+    goad_ready: "{{ goad_ready_dc }}"
+
+- name: Set the DNS server
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: dc-dns
+
+- name: Apply the settings and vulnerabilities
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: settings
+
+- name: Load the domain's data
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: domain-data
+
+- name: Set the domain's ACLs as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: acls
+
+- name: Set up the CA
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: adcs
+  when: "'adcs' in group_names"
+
+- name: Create the certificate templates as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: adcs-templates
+  when: "'adcs_templates' in lab.hosts[dict_key].vulns | default([])"
+
+- name: Delegate and forward the child domains
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: parent-child-dns

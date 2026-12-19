@@ -1,0 +1,46 @@
+---
+# Everything the scripts read, under C:\Windows\Temp\goad (no folder the lab or its checks use):
+# the scripts, GOAD's own files, this machine's lab files and scripts, config.json and run.json.
+# win_copy compares checksums, so a second run sends nothing.
+
+# A phase runs as an async job that outlives the WinRM call that starts it. Without this
+# policy Windows unloads that logon's profile hive once the call returns, and the job's
+# CIM/WMI calls fail with "registry key that has been marked for deletion".
+- name: Keep a phase's profile loaded after the WinRM call that starts it returns
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\System
+    name: DisableForceUnload
+    data: 1
+    type: dword
+
+- name: Send the phase scripts
+  ansible.windows.win_copy:
+    src: scripts/
+    dest: "{{ goad_root }}\\scripts\\"
+
+- name: Send GOAD's files (picture, IIS page, certificate template module)
+  ansible.windows.win_copy:
+    src: files/
+    dest: "{{ goad_root }}\\files\\"
+
+- name: Send this machine's lab files
+  ansible.windows.win_copy:
+    src: "../ad/{{ domain_name }}/files/{{ dict_key }}/"
+    dest: "{{ goad_root }}\\files\\{{ dict_key }}\\"
+  when: (playbook_dir ~ '/../ad/' ~ domain_name ~ '/files/' ~ dict_key) is directory
+
+- name: Send the lab's scripts this machine runs
+  ansible.windows.win_copy:
+    src: "../ad/{{ domain_name }}/scripts/{{ item }}"
+    dest: "{{ goad_root }}\\lab-scripts\\"
+  loop: "{{ lab.hosts[dict_key].scripts | default([]) }}"
+
+- name: Send the lab's data
+  ansible.windows.win_copy:
+    src: "../ad/{{ domain_name }}/data/config.json"
+    dest: "{{ goad_root }}\\config.json"
+
+- name: Send the controller's values (run.json)
+  ansible.windows.win_copy:
+    content: "{{ goad_run | to_nice_json }}"
+    dest: "{{ goad_root }}\\run.json"
