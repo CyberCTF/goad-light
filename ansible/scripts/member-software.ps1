@@ -1,8 +1,8 @@
 # A member server, before it can join (its domain is still being created): everything that needs
 # no domain. IIS with its management and IIS 6 tools (the iis group), the WebDAV client, the file
 # server role, GOAD's picture, SSMS (mssql_ssms), and MSSQL's installer, media and configuration
-# file (mssql) so that only the install itself waits for the domain. The downloads run while the
-# features install. Ends with whether a restart is due.
+# file (mssql). SSMS and MSSQL's media come in background jobs while the features install. Ends
+# with whether a restart is due.
 . "$PSScriptRoot\common.ps1"
 
 $reboot = $false
@@ -10,22 +10,60 @@ $groups = @($Run.groups)
 $mssql = $Me.mssql
 $sqlDir = 'c:\setup\mssql'
 
-# --- Downloads, in the background ---------------------------------------------------------------------
-$downloads = @()
+# --- SSMS and MSSQL's media, in the background ---------------------------------------------------------
+# Each in a job of its own while the features install: SSMS downloaded and installed (an MSI
+# install, alongside DISM's), MSSQL's installer downloaded, then its media and their unpacking.
+# Each job says what it changed; the phase repeats it once the features are in.
 if ($groups -contains 'mssql_ssms' -or $groups -contains 'mssql') {
     foreach ($d in 'c:\setup', $sqlDir, "$sqlDir\media") { New-Directory $d }
 }
-$want = @()
-if ($groups -contains 'mssql_ssms') { $want += , @($Run.ssms_url, "$sqlDir\SSMS20_installer.exe") }
-if ($groups -contains 'mssql') { $want += , @($Run.mssql_url, "$sqlDir\sql_installer.exe") }
-foreach ($w in $want) {
-    if (Test-Path -LiteralPath $w[1]) { Write-Step "present: $($w[1])"; continue }
-    Write-Step "downloading $($w[0]) in the background"
-    $downloads += Start-Job -ArgumentList $w[0], $w[1] -ScriptBlock {
-        param($url, $dest)
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        (New-Object System.Net.WebClient).DownloadFile($url, "$dest.part")
-        Move-Item -LiteralPath "$dest.part" -Destination $dest -Force
+$download = {
+    param($url, $dest)
+    if (Test-Path -LiteralPath $dest) { return }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    (New-Object System.Net.WebClient).DownloadFile($url, "$dest.part")
+    Move-Item -LiteralPath "$dest.part" -Destination $dest -Force
+    "downloaded $dest"
+}
+$jobs = @()
+if ($groups -contains 'mssql_ssms') {
+    Write-Step 'SSMS: download and install, in the background'
+    $ssmsUrl = $Run.ssms_url; $dest = "$sqlDir\SSMS20_installer.exe"
+    $jobs += Start-Job -Name SSMS -ScriptBlock {
+        $ErrorActionPreference = 'Stop'
+        $dest = $using:dest
+        & ([scriptblock]::Create($using:download)) $using:ssmsUrl $dest
+        $ssms = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like 'Microsoft SQL Server Management Studio*' }
+        if ($ssms) { return }
+        $p = Start-Process -FilePath $dest -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+        if ($p.ExitCode -notin 0, 3010) { throw "SSMS installer exited with $($p.ExitCode)" }
+        "SSMS (exit $($p.ExitCode))"
+    }
+}
+if ($groups -contains 'mssql') {
+    Write-Step "MSSQL's installer and media: download and unpack, in the background"
+    $mssqlUrl = $Run.mssql_url
+    $jobs += Start-Job -Name MSSQL -ScriptBlock {
+        $ErrorActionPreference = 'Stop'
+        $sqlDir = $using:sqlDir
+        & ([scriptblock]::Create($using:download)) $using:mssqlUrl "$sqlDir\sql_installer.exe"
+        # The Express package, downloaded and unpacked now; the install itself is mssql.ps1's.
+        $media = "$sqlDir\media"
+        $package = Get-ChildItem -LiteralPath $media -Filter '*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $package) {
+            $p = Start-Process -FilePath "$sqlDir\sql_installer.exe" -ArgumentList '/ACTION=Download', "/MEDIAPATH=$media", '/MEDIATYPE=Core', '/QUIET' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "MSSQL media download exited with $($p.ExitCode)" }
+            $package = Get-ChildItem -LiteralPath $media -Filter '*.exe' | Select-Object -First 1
+            if (-not $package) { throw "no MSSQL package in $media after the download" }
+            "MSSQL media $($package.Name)"
+        }
+        $extracted = Join-Path $media $package.BaseName
+        if (-not (Test-Path "$extracted\setup.exe")) {
+            $p = Start-Process -FilePath $package.FullName -ArgumentList '/q', "/x:$extracted" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "MSSQL media unpacking exited with $($p.ExitCode)" }
+            "MSSQL media unpacked in $extracted"
+        }
     }
 }
 
@@ -36,21 +74,33 @@ if ($groups -contains 'iis' -or $groups -contains 'update') {
     if ($wu.StartMode -ne 'Auto') { Set-Service wuauserv -StartupType Automatic; Start-Service wuauserv; Set-Changed 'wuauserv automatic, started' }
 }
 
-# --- IIS -----------------------------------------------------------------------------------------------
+# --- IIS, the WebDAV client and the file server role, in one feature install --------------------------
+# What GOAD's iis role and member_server installed in five calls (IIS's management and IIS 6 tools,
+# Web-Server with all its sub-features and its tools, WebDAV, the file server with its tools): one
+# DISM run for all of them is faster, and ends the same.
+$features = @()
 if ($groups -contains 'iis') {
-    $reboot = (Install-Features Web-Mgmt-Tools, Web-Mgmt-Console, Web-Scripting-Tools, Web-Mgmt-Service) -or $reboot
     # SYSTEM's rights on the machine keys, which the IIS 6 components' install needs.
     Add-FolderAce 'C:\ProgramData\Microsoft\Crypto\RSA\MachineKeys' SYSTEM FullControl 'ContainerInherit, ObjectInherit' 'InheritOnly'
-    $reboot = (Install-Features Web-Mgmt-Compat, Web-Metabase, Web-Lgcy-Mgmt-Console, Web-Lgcy-Scripting, Web-WMI) -or $reboot
-    $reboot = (Install-Features Web-Server -AllSubFeatures -ManagementTools) -or $reboot
+    $features += 'Web-Mgmt-Tools', 'Web-Mgmt-Console', 'Web-Scripting-Tools', 'Web-Mgmt-Service',
+        'Web-Mgmt-Compat', 'Web-Metabase', 'Web-Lgcy-Mgmt-Console', 'Web-Lgcy-Scripting', 'Web-WMI'
+    # Web-Server and every sub-feature under it.
+    $queue = [Collections.Generic.Queue[string]]::new([string[]]@('Web-Server'))
+    while ($queue.Count) {
+        $f = Get-WindowsFeature -Name $queue.Dequeue()
+        $features += $f.Name
+        foreach ($sub in @($f.SubFeatures)) { if ($sub) { $queue.Enqueue($sub) } }
+    }
+}
+if ($groups -contains 'webdav') { $features += 'WebDAV-Redirector' }
+$features += 'File-Services', 'FS-FileServer'
+$reboot = (Install-Features ($features | Select-Object -Unique) -ManagementTools) -or $reboot
+if ($groups -contains 'iis') {
     New-Directory 'C:\inetpub'
     New-Directory 'C:\inetpub\wwwroot'
     # GOAD's default page, only on a fresh IIS: the lab's own site (settings, files) replaces it.
     if (-not (Test-Path 'C:\inetpub\wwwroot\index.html')) { Copy-LabFile "$GoadRoot\files\iis-index.html" 'C:\inetpub\wwwroot\index.html' }
 }
-if ($groups -contains 'webdav') { $reboot = (Install-Features WebDAV-Redirector) -or $reboot }
-# The file server role, as member_server installs it before the join.
-$reboot = (Install-Features File-Services, FS-FileServer -ManagementTools) -or $reboot
 
 # GOAD's picture, on every member server (settings/copy_files).
 New-Directory 'C:\tmp'
@@ -84,41 +134,14 @@ if ($groups -contains 'mssql') {
     }
 }
 
-# --- The downloads, then SSMS and MSSQL's media -------------------------------------------------------
-foreach ($j in $downloads) {
+# --- The background jobs' end ---------------------------------------------------------------------------
+foreach ($j in $jobs) {
     $j | Wait-Job | Out-Null
-    if ($j.State -ne 'Completed') { throw "download failed: $(($j | Receive-Job 2>&1) -join ' ')" }
-    $j | Receive-Job | Out-Null
-    Set-Changed "downloaded ($($j.Id))"
-}
-
-if ($groups -contains 'mssql_ssms') {
-    $ssms = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -like 'Microsoft SQL Server Management Studio*' }
-    if (-not $ssms) {
-        Write-Step 'installing SSMS'
-        $rc = Invoke-Native "$sqlDir\SSMS20_installer.exe" '/install', '/quiet', '/norestart' -Ok 0, 3010
-        Set-Changed "SSMS (exit $rc)"
-        $reboot = $true
-    } else { Write-Step "SSMS in place: $(@($ssms)[0].DisplayName)" }
-}
-
-if ($groups -contains 'mssql') {
-    # The Express package, downloaded and unpacked now; the install after the join runs its setup.
-    $media = "$sqlDir\media"
-    $package = Get-ChildItem -LiteralPath $media -Filter '*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $package) {
-        Write-Step 'downloading the MSSQL media'
-        $null = Invoke-Native "$sqlDir\sql_installer.exe" '/ACTION=Download', "/MEDIAPATH=$media", '/MEDIATYPE=Core', '/QUIET' -Quiet
-        $package = Get-ChildItem -LiteralPath $media -Filter '*.exe' | Select-Object -First 1
-        if (-not $package) { throw "no MSSQL package in $media after the download" }
-        Set-Changed "MSSQL media $($package.Name)"
-    }
-    $extracted = Join-Path $media $package.BaseName
-    if (-not (Test-Path "$extracted\setup.exe")) {
-        $null = Invoke-Native $package.FullName '/q', "/x:$extracted"
-        Set-Changed "MSSQL media unpacked in $extracted"
-    } else { Write-Step "MSSQL media in place: $extracted" }
+    $said = @($j | Receive-Job -ErrorAction SilentlyContinue -ErrorVariable failed 2>&1)
+    if ($j.State -ne 'Completed' -or $failed) { throw "$($j.Name) failed: $((@($said) + @($failed)) -join ' ')" }
+    foreach ($line in $said) { Set-Changed "$line" }
+    if (-not $said) { Write-Step "$($j.Name) in place" }
+    if ($j.Name -eq 'SSMS' -and $said) { $reboot = $true }
 }
 
 if (Test-PendingRename) { $reboot = $true }
