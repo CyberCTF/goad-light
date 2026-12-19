@@ -14,7 +14,7 @@ common:
   os: windows-server@2019
   resources: { cpus: 2, memory_mb: 3000 }
   app:
-    steps: [{ run: vagrant/ConfigureRemotingForAnsible.ps1 }]
+    steps: [{ run: ansible/ConfigureRemotingForAnsible.ps1 }]
 
 groups:
   domain-controllers:
