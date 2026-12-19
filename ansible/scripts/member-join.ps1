@@ -25,8 +25,11 @@ if ($cs.PartOfDomain -and $cs.Domain -eq $MyDomain) {
     $password = $Lab.domains.$MyDomain.domain_password
     # The DC locator is what Add-Computer asks: DNS and LDAP answer before a new DC advertises itself.
     Wait-Until "domain $MyDomain (DNS, LDAP, DC locator)" -Minutes 40 {
-        Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$MyDomain" -Type SRV -DnsOnly -ErrorAction Stop | Out-Null
-        if (-not (Test-DomainLdap $MyDomain)) { return $false }
+        # LDAP from the DC the SRV record names, not by the domain's name: that binding asks the DC
+        # locator, whose negative cache (a lookup before the DC advertised) can hold a ready
+        # domain back for minutes. Test-DcLocator forces a fresh lookup.
+        $dc = Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$MyDomain" -Type SRV -DnsOnly -ErrorAction Stop | Where-Object Type -eq 'SRV' | Select-Object -First 1
+        if (-not $dc -or -not (Test-DomainLdap $dc.NameTarget)) { return $false }
         Test-DcLocator $MyDomain
     }
     # A DC that has just come up can still refuse a join for a short while (Netlogon, SYSVOL). Each
