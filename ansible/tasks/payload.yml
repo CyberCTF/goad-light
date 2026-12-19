@@ -3,6 +3,22 @@
 # the scripts, GOAD's own files, this machine's lab files and scripts, config.json and run.json.
 # win_copy compares checksums, so a second run sends nothing.
 
+# The controller may come up while the Windows machines still boot and run their own Vagrant
+# steps (vagrant up starts every machine at once when Vagrant runs them in parallel): each machine
+# is waited for until it answers and Isoloom's last step on it has left its marker.
+- name: Wait for the machine to answer
+  ansible.builtin.wait_for_connection:
+    timeout: 1800
+    sleep: 5
+
+- name: Wait for the machine's own Vagrant steps to finish
+  ansible.windows.win_stat:
+    path: C:\isoloom\ready
+  register: goad_isoloom_ready
+  until: goad_isoloom_ready.stat.exists
+  retries: 360
+  delay: 5
+
 # A phase runs as an async job that outlives the WinRM call that starts it. Without this
 # policy Windows unloads that logon's profile hive once the call returns, and the job's
 # CIM/WMI calls fail with "registry key that has been marked for deletion".
