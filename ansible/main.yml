@@ -14,14 +14,13 @@
 #   dc01 (parent_dc)  machine > restart > promote (forest) > restart > dc-dns > settings >
 #                     domain-data > acls* > adcs > adcs-templates* > parent-child-dns (waits: north)
 #   dc02 (child_dc)   machine > restart > promote (waits: forest) > restart > dc-dns >
-#                     domain-data > acls* > settings > stored credential, autologon > restart
+#                     domain-data > acls* > settings > stored credential, autologon
 #   srv02 (member)    member-software (IIS, SSMS, MSSQL media) > settings > machine > restart >
 #                     mssql (install, engine as its virtual account) > member-join (waits: north) >
 #                     restart > member-domain (waits: north's users) > mssql (the domain's
 #                     service account, logins and grants)
-# (* in the foreground as the domain admin, as GOAD ran them.) Then the lab's own scripts (dc02's).
-# GOAD ended by restarting every machine; only dc02's automatic logon needs it, so dc02 restarts
-# once it is set, and the lab is ready when the scripts end.
+# (* in the foreground as the domain admin, as GOAD ran them.) Then the lab's own scripts (dc02's),
+# and every machine restarts once, as GOAD ends.
 
 - name: Provision the lab's machines
   hosts: domain
@@ -69,3 +68,23 @@
           $Ansible.Changed = $false
           if ((Get-MpPreference).DisableRealtimeMonitoring) { Set-MpPreference -DisableRealtimeMonitoring $false }
       when: "'defender_on' in group_names"
+
+- name: Restart every machine
+  hosts: domain
+  gather_facts: false
+  vars_files:
+    - "../ad/{{ domain_name }}/data/config.json"
+    - vars.yml
+  tasks:
+    - name: Stop if a machine failed earlier (strategy free does not stop the others)
+      ansible.builtin.assert:
+        that: ansible_play_hosts | length == groups['domain'] | length
+        fail_msg: "{{ groups['domain'] | difference(ansible_play_hosts) | join(', ') }} failed earlier: the lab is unfinished"
+        quiet: true
+      run_once: true
+
+    - name: Restart, then wait for the machine's domain to answer
+      ansible.windows.win_reboot:
+        reboot_timeout: 1200
+        post_reboot_delay: 0
+        test_command: "{{ goad_ready_dc if 'dc' in group_names else goad_ready_member }}"
