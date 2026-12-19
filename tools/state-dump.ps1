@@ -422,9 +422,11 @@ if ($isDc) {
     Invoke-Section 'ad groups' {
         # Another domain's member is stored either as a foreign security principal or, inside the
         # forest, by its DN: either way it is shown as DOMAIN\name.
+        # The NetBIOS names from this DC's own copy of the forest's partitions (no other DC asked).
         $netbiosByRoot = @{}
-        foreach ($d in (Get-ADForest).Domains) {
-            try { $o = Get-ADDomain -Identity $d -Server $d; $netbiosByRoot[$o.DistinguishedName.ToLowerInvariant()] = $o.NetBIOSName } catch { }
+        $partitions = "CN=Partitions,$((Get-ADRootDSE).configurationNamingContext)"
+        foreach ($ref in Get-ADObject -SearchBase $partitions -LDAPFilter '(&(objectClass=crossRef)(nETBIOSName=*))' -Properties nCName, nETBIOSName) {
+            $netbiosByRoot[$ref.nCName.ToLowerInvariant()] = $ref.nETBIOSName
         }
         foreach ($g in Get-ADGroup -Filter * -Properties Description, ManagedBy, Members) {
             $members = @($g.Members | ForEach-Object {
