@@ -19,7 +19,16 @@ function Write-Step {
     param([string]$Message)
     $line = '{0} {1}: {2}' -f (Get-Date).ToString('HH:mm:ss'), $script:GoadPhase, $Message
     Write-Host $line
-    Add-Content -LiteralPath (Join-Path $GoadRoot 'provision.log') -Value $line -Encoding UTF8
+    # Shared with the controller's poll (which reads the last line) and a virus scan: a busy file
+    # is retried, and a line that still can't be written is not worth failing the phase for.
+    $bytes = [Text.Encoding]::UTF8.GetBytes("$line`r`n")
+    for ($i = 0; $i -lt 20; $i++) {
+        try {
+            $f = [IO.File]::Open((Join-Path $GoadRoot 'provision.log'), 'Append', 'Write', 'ReadWrite')
+            try { $f.Write($bytes, 0, $bytes.Length) } finally { $f.Dispose() }
+            return
+        } catch [IO.IOException] { Start-Sleep -Milliseconds 100 }
+    }
 }
 
 # A step that changed the machine: said, and counted for Ansible's changed status.
