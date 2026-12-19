@@ -2,7 +2,7 @@
 # One phase script, then the restart it asks for (now, or with a later phase's when
 # goad_restart_now is false). The script runs as an async job on the machine: no WinRM call is held
 # open for its whole length (a dropped one would leave Ansible waiting on a result that never
-# comes). The controller polls every 15 s, showing the phase's last line, and fails at once when
+# comes). The controller polls every 5 s, showing the phase's last line, and fails at once when
 # the script's process is gone without a result.
 - name: "Start phase {{ goad_phase }}"
   ansible.windows.win_powershell:
@@ -35,8 +35,8 @@
       [pscustomobject]@{ finished = $finished; last = "$last" }
   register: goad_poll
   until: goad_poll.output[0].finished | default(false) | bool
-  retries: "{{ ((goad_phase_budget | default(3600)) | int / 15) | int }}"
-  delay: 15
+  retries: "{{ ((goad_phase_budget | default(3600)) | int / 5) | int }}"
+  delay: 5
   changed_when: false
 
 - name: "Collect phase {{ goad_phase }}"
