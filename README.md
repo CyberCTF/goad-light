@@ -23,15 +23,16 @@ isoloom generate
 cd .isoloom/vagrant && vagrant up
 ```
 
-Built end to end with Isoloom 5.0.2 and Isothrum 6.2.1 on libvirt (KVM), and earlier on
-VirtualBox, with no failed task. About 13 GB of memory (11.7 GB for the three machines, 1 GB for
-the controller), and about 35 minutes the first time (the Windows box, about 7 GB, is downloaded
-once before that): about 12 to boot the VMs one at a time, as Isoloom's Vagrantfile starts them,
-then 23 for the controller and the provisioning. Booted at once, the three Windows VMs take under
-3 minutes, and the lab is up 25 minutes after `vagrant up`. The longest chain is castelblack's:
-IIS, SSMS, its restarts and the domain join, then MSSQL. Each machine logs its steps, timed, in
-`C:\Windows\Temp\goad\provision.log`; `ansible/ansible.cfg` prints each task's time. Lab guide: the
-[GOAD documentation](https://orange-cyberdefense.github.io/GOAD/).
+Built end to end with Isoloom 5.1.0 and Isothrum 6.2.1 on libvirt (KVM), and earlier (Isoloom
+5.0.2) on VirtualBox, with no failed task. About 13 GB of memory (11.7 GB for the three machines,
+1 GB for the controller). Once the Windows box (about 7 GB) is downloaded, the lab is up about 18
+minutes after `vagrant up`: Isoloom boots the three Windows VMs at once (under 3 minutes), then the
+controller, which starts provisioning 3 and a half minutes in. The longest chain is the domains':
+kingslanding's forest, then winterfell's child domain (6 minutes, 4 of them the promotion itself),
+castelblack's join and MSSQL's domain account, and a last restart of every machine (2 minutes).
+Castelblack's installs (IIS, SSMS, MSSQL, installed before the join) run alongside. Each machine
+logs its steps, timed, in `C:\Windows\Temp\goad\provision.log`; `ansible/ansible.cfg` prints each
+task's time. Lab guide: the [GOAD documentation](https://orange-cyberdefense.github.io/GOAD/).
 
 ## Licence
 
