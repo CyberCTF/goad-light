@@ -42,7 +42,7 @@
 # GOAD's order: the lab's own scripts (delegations, GPO abuse, bots) come last, once every machine
 # has joined and MSSQL is installed. One of them gives jon.snow the SPN CIFS/winterfell, after
 # which Kerberos to winterfell's shares no longer works: run earlier, it breaks castelblack's join.
-- name: Run the lab's own scripts
+- name: Run the lab's own scripts, then turn Defender back on where the lab has it
   hosts: domain
   gather_facts: false
   strategy: free
@@ -62,3 +62,10 @@
       vars:
         goad_phase: lab-scripts
       when: lab.hosts[dict_key].scripts | default([]) | length > 0
+
+    - name: Turn Defender's real-time scanning back on (the defender_on group)
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          if ((Get-MpPreference).DisableRealtimeMonitoring) { Set-MpPreference -DisableRealtimeMonitoring $false }
+      when: "'defender_on' in group_names"

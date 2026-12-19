@@ -29,6 +29,16 @@
     data: 1
     type: dword
 
+# Defender's real-time scanning reads every file the installs write (features, the promotions,
+# SSMS, MSSQL): paused here, on every machine, until the lab is done. The servers keep it off (the
+# defender_off group, settings.ps1); the DCs have it back at the end (main.yml), as GOAD left them.
+# A pause and its end leave the machine as it was, so neither counts as a change.
+- name: Pause Defender's real-time scanning while the lab installs
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      if (-not (Get-MpPreference).DisableRealtimeMonitoring) { Set-MpPreference -DisableRealtimeMonitoring $true }
+
 - name: Send the phase scripts
   ansible.windows.win_copy:
     src: scripts/
