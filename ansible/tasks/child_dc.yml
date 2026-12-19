@@ -62,4 +62,14 @@
   loop: "{{ (lab.hosts[dict_key].vulns_vars.autologon | default({})) | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+  register: goad_autologon
   when: "'autologon' in lab.hosts[dict_key].vulns | default([])"
+
+# The automatic logon happens at boot: the one restart the lab still needs at its end (GOAD
+# restarted every machine), here, while the member server is still busy.
+- name: Restart for the automatic logon  # noqa: no-handler (it must happen here, before the lab scripts, not at the play's end)
+  ansible.windows.win_reboot:
+    reboot_timeout: 1200
+    post_reboot_delay: 0
+    test_command: "{{ goad_ready_dc }}"
+  when: goad_autologon is changed
