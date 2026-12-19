@@ -63,6 +63,12 @@
     reboot_timeout: 1200
     post_reboot_delay: 0
     test_command: "{{ goad_ready | default('whoami') }}"
+  vars:
+    # Short WinRM timeouts here (Isoloom's inventory has 500 s, for the long synchronous steps): a
+    # request that reaches a machine as it goes down is never answered, and would hold the
+    # restart that long.
+    ansible_winrm_read_timeout_sec: 60
+    ansible_winrm_operation_timeout_sec: 50
   when: goad_restart_due | bool and goad_restart_now | default(true) | bool
 
 - name: "Clear the restart due after phase {{ goad_phase }}"
