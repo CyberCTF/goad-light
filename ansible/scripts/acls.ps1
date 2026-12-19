@@ -57,4 +57,12 @@ try {
 } finally { Pop-Location }
 Write-Step 'ACLs in place'
 
+# The protected accounts and groups (adminCount 1: Administrator, Domain Admins...) take
+# AdminSDHolder's ACL from SDProp, which runs every hour: in GOAD's hour-long build it had run by
+# the end. Run now (on this domain's PDC, which this DC is), so the lab ends the same from the start.
+$rootDse = [ADSI]"LDAP://$env:COMPUTERNAME/RootDSE"
+$rootDse.Put('runProtectAdminGroupsTask', 1)   # ADSI's own Put and SetInfo (not under psbase)
+$rootDse.SetInfo()
+Write-Step 'asked SDProp to apply AdminSDHolder to the protected accounts now'
+
 Complete-Phase
