@@ -1,0 +1,69 @@
+# Every machine, first: what must be in place before its first restart. Keyboard layouts, the
+# local Administrator, Windows Update (off on the DCs), the DCs' AD DS binaries and their NAT
+# adapter kept out of DNS, then the hostname. Ends with whether a restart is due.
+. "$PSScriptRoot\common.ps1"
+
+$reboot = $false
+$isDc = $Me.type -eq 'dc'
+# A DC's first phase: the gallery's modules come meanwhile (a member server's come with its software).
+$modules = if ($isDc) { Start-PsModuleJob }
+$isPromoted = (Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4
+
+# Keyboard layouts: the machine's list and, as the keyboard role wrote it, the same list under
+# the connecting user's .DEFAULT key.
+$i = 1
+foreach ($layout in $Run.keyboard_layouts) {
+    Set-RegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\Preload' "$i" $layout
+    Set-RegistryValue 'HKCU:\.DEFAULT\Keyboard Layout\Keyboard Layouts\Preload' "$i" $layout
+    $i++
+}
+
+# The local Administrator, enabled, its password never expiring. A DC has none of its own: the
+# domain's Administrator kept this password when the DC was promoted.
+if (-not $isPromoted) {
+    Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+    $ctx = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
+    $admin = Get-LocalUser -Name Administrator
+    if (-not $admin.Enabled) { Enable-LocalUser -Name Administrator; Set-Changed 'Administrator enabled' }
+    if (-not $ctx.ValidateCredentials('Administrator', $Me.local_admin_password)) {
+        Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString $Me.local_admin_password -AsPlainText -Force)
+        Set-Changed 'Administrator password'
+    }
+    if ($admin.PasswordExpires) { Set-LocalUser -Name Administrator -PasswordNeverExpires $true; Set-Changed 'Administrator password never expires' }
+}
+
+# Windows Update off on the DCs (the no_update group), as GOAD's noupdate.ps1 does.
+if ($isDc) {
+    $wu = Get-CimInstance Win32_Service -Filter "Name='wuauserv'"
+    if ($wu.StartMode -ne 'Disabled') { $null = Invoke-Native sc.exe config, wuauserv, start=disabled -Quiet; Set-Changed 'wuauserv disabled' }
+    if ((Get-Service wuauserv).Status -ne 'Stopped') { Stop-Service wuauserv -Force; Set-Changed 'wuauserv stopped' }
+    Set-RegistryValue 'HKLM:\Software\Policies\Microsoft\Windows\WindowsUpdate\AU' 'NoAutoUpdate' 1 'DWord'
+}
+
+if ($isDc) {
+    # Only the lab address goes into DNS: the NAT one would be handed to the other machines.
+    $nat = Get-NatAdapter
+    if ($nat -and (Get-DnsClient -InterfaceIndex $nat.InterfaceIndex).RegisterThisConnectionsAddress) {
+        Set-DnsClient -InterfaceIndex $nat.InterfaceIndex -RegisterThisConnectionsAddress $false
+        Set-Changed "DNS registration off on $($nat.Name)"
+    }
+    # The AD DS binaries now, so the promotion after the restart only promotes. The parent's
+    # win_domain added them bare, the child's role with their management tools.
+    $parent = $Lab.domains.PSObject.Properties.Name -notcontains (($MyDomain -split '\.', 2)[1])
+    if ($parent) {
+        $reboot = (Install-Features AD-Domain-Services, RSAT-ADDS) -or $reboot
+    } else {
+        $reboot = (Install-Features AD-Domain-Services -ManagementTools) -or $reboot
+        $reboot = (Install-Features RSAT-ADDS -ManagementTools) -or $reboot
+    }
+}
+
+if ($env:COMPUTERNAME -ne $Me.hostname -and -not (Test-PendingRename)) {
+    Rename-Computer -NewName $Me.hostname -Force -WarningAction SilentlyContinue
+    Set-Changed "hostname $($Me.hostname)"
+}
+if (Test-PendingRename) { $reboot = $true }
+if ($modules) { Wait-PsModuleJob $modules }
+
+Complete-Phase
+[pscustomobject]@{ reboot_required = $reboot }

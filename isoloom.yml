@@ -14,7 +14,7 @@ common:
   os: windows-server@2019
   resources: { cpus: 2, memory_mb: 3000 }
   app:
-    steps: [{ run: vagrant/ConfigureRemotingForAnsible.ps1 }]
+    steps: [{ run: ansible/ConfigureRemotingForAnsible.ps1 }]
 
 groups:
   domain-controllers:
@@ -38,7 +38,7 @@ provision:
   - ansible: ansible/main.yml
     requirements: ansible/requirements_311.yml
     # The lab's own per-host variables (which domain each machine belongs to) and the keyboard layouts.
-    inventory: [ad/GOAD-Light/data/inventory]
+    inventory: [ad/data/inventory]
     # What each machine plays in the lab: the groups GOAD's playbooks target.
     groups:
       domain: [dc01, dc02, srv02]
@@ -57,7 +57,6 @@ provision:
       defender_off: [srv02]
     # The lab's settings, as GOAD's playbooks read them.
     vars:
-      domain_name: GOAD-Light
       admin_user: administrator
       force_dns_server: 'no'
       dns_server: 'x.x.x.x'

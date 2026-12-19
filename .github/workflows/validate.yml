@@ -64,3 +64,20 @@ jobs:
         run: |
           shopt -s nullglob
           for f in .isoloom/*/Vagrantfile; do ruby -c "$f"; done
+
+  ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The controller's ansible-core line (the Vagrantfile installs >=2.15,<2.17), and the
+      # collections the lab pins.
+      - name: Install ansible-core, ansible-lint and the lab's collections
+        run: |
+          pip install 'ansible-core>=2.16,<2.17' 'ansible-lint==26.11.1'
+          ansible-galaxy collection install -r ansible/requirements_311.yml
+      - name: Playbooks pass ansible-lint (.ansible-lint)
+        working-directory: ansible
+        run: ansible-lint
