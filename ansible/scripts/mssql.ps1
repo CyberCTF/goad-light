@@ -1,17 +1,23 @@
 # MSSQL Express on a member server (the mssql group), from the media member-software.ps1 unpacked.
-# Ansible runs this one with the domain admin's network credentials (become, new_credentials) as
-# GOAD did: the local user stays the connecting one, which setup makes a sysadmin too. Then the
-# service account's logon right, TCP 1433, the firewall rules, and the lab's logins, impersonation
-# grants and sa, through sqlcmd.
+# Run twice. Before the join (the machine has its final name, which the instance keeps): the
+# install, with the engine under its virtual account (NT Service\MSSQL$<instance>), and all that
+# needs no domain: TCP 1433, the firewall rules, sa, SQL logins allowed. So the install overlaps
+# the DCs' promotions. After the join: the engine moves to the lab's service account the supported
+# way (SMO's ManagedComputer, which also sets the logon right, file and registry ACLs), restarts
+# under it, and the domain's logins, sysadmins and impersonation grants follow, through sqlcmd.
+# The end is what GOAD's install under the domain account left. Ansible runs it as the local
+# connecting user (before) and with the domain admin's network credentials (after), as GOAD did:
+# the local user is the one setup makes a sysadmin.
 . "$PSScriptRoot\common.ps1"
 
 $m = $Me.mssql
 $instance = $Run.sql_instance
 $service = if ($instance -eq 'MSSQLSERVER') { 'MSSQLSERVER' } else { "MSSQL`$$instance" }
 $svcAccount = "$MyDomain\$($m.svcaccount)"
+# Spelt as GOAD's install left it: setup names the engine's login after this string.
+$virtualAccount = "NT SERVICE\$service"
 $sqlDir = 'c:\setup\mssql'
-
-Set-UserRight SeServiceLogonRight @($svcAccount) -Action add
+$joined = (Get-CimInstance Win32_ComputerSystem).PartOfDomain
 
 # --- Install ----------------------------------------------------------------------------------------
 # A failed setup leaves the instance half there (service, master.mdf), and setup then refuses to
@@ -41,9 +47,19 @@ if (-not (Test-SqlConfigured)) {
         if ((Get-Service -Name $service -ErrorAction SilentlyContinue) -or (Test-Path "C:\Program Files\Microsoft SQL Server\$ver.$instance")) {
             Remove-FailedSql
         }
-        Write-Step "installing MSSQL ($instance) from $($setup.FullName)"
+        # GOAD's configuration file (sql_conf.ini stays as GOAD wrote it), with the engine under its
+        # virtual account and this user as the sysadmin: the domain's accounts come after the join.
+        $conf = Join-Path $GoadRoot 'sql_conf_local.ini'
+        $lines = Get-Content -LiteralPath "$sqlDir\sql_conf.ini" | Where-Object { $_ -notmatch '^SQLSVCPASSWORD=' } | ForEach-Object {
+            if ($_ -match '^SQLSVCACCOUNT=') { "SQLSVCACCOUNT=`"$virtualAccount`"" }
+            elseif ($_ -match '^SQLSYSADMINACCOUNTS=') { "SQLSYSADMINACCOUNTS=`"$env:COMPUTERNAME\$env:USERNAME`"" }
+            else { $_ }
+        }
+        [IO.File]::WriteAllText($conf, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+        Write-Step "installing MSSQL ($instance, engine as $virtualAccount) from $($setup.FullName)"
         try {
-            $rc = Invoke-Native $setup.FullName "/configurationfile=$sqlDir\sql_conf.ini", '/IACCEPTSQLSERVERLICENSETERMS', '/QUIET' -Ok 0, 3010 -Quiet
+            try { $rc = Invoke-Native $setup.FullName "/configurationfile=$conf", '/IACCEPTSQLSERVERLICENSETERMS', '/QUIET' -Ok 0, 3010 -Quiet }
+            finally { Remove-Item -LiteralPath $conf -Force -ErrorAction SilentlyContinue }
             break
         } catch {
             $tries++
@@ -79,6 +95,22 @@ Set-DscState xFirewall xNetworking @{
     Direction = 'Inbound'; LocalPort = [string[]]@('1434'); Protocol = 'UDP'; Description = 'Opens the discover port for MSSQL'
 } 'firewall rule MSSQL UDP 1434'
 
+# --- After the join: the engine under the lab's service account ----------------------------------------
+if ($joined) {
+    Set-UserRight SeServiceLogonRight @($svcAccount) -Action add
+    $startName = (Get-CimInstance Win32_Service -Filter "Name='$service'").StartName
+    $netbiosAccount = "$($MyDomainData.netbios_name)\$($m.svcaccount)"
+    if ($startName -ne $svcAccount -and $startName -ne $netbiosAccount) {
+        # SMO's WMI provider, as SQL Server Configuration Manager does it (not sc.exe): the service
+        # SID keeps the files' and registry's rights, and the service master key is re-encrypted.
+        Add-Type -AssemblyName 'Microsoft.SqlServer.SqlWmiManagement, Version=15.0.0.0, Culture=neutral, PublicKeyToken=89845dcd8080cc91'
+        $managed = New-Object Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer $env:COMPUTERNAME
+        $managed.Services[$service].SetServiceAccount($svcAccount, $MyDomainData.users.($m.svcaccount).password)
+        Set-Changed "$service runs as $svcAccount (was $startName)"
+        $restart = $true
+    }
+}
+
 function Wait-Sql {
     if ($restart) { Restart-Service -Name $service -Force; $script:restart = $false; Write-Step "restarted $service" }
     if ((Get-Service $service).Status -ne 'Running') { Start-Service $service; Set-Changed "started $service" }
@@ -86,6 +118,11 @@ function Wait-Sql {
         $c = New-Object Net.Sockets.TcpClient
         try { $c.Connect('127.0.0.1', 1433); $c.Connected } finally { $c.Dispose() }
     }
+    # What the engine said about its keys and certificate at this start (33095: the service
+    # account's DPAPI keys could not be used).
+    $errorLog = "C:\Program Files\Microsoft SQL Server\$ver.$instance\MSSQL\Log\ERRORLOG"
+    Get-Content -LiteralPath $errorLog -ErrorAction SilentlyContinue | Select-String 'Error: 33095|Error: 15466|Error: 17182|Error: 26014|Service Master Key' |
+        ForEach-Object { Write-Step "  errorlog> $($_.Line.Trim())" }
 }
 Wait-Sql
 
@@ -102,8 +139,29 @@ function Invoke-Sql {
 function Test-Sql { param([string]$Query, [string]$Database = 'master') (Invoke-Sql "IF ($Query) SELECT 'yes' ELSE SELECT 'no'" $Database) -contains 'yes' }
 function Q { param([string]$s) $s.Replace("'", "''") }
 
+# --- sa, and SQL logins allowed ------------------------------------------------------------------------
+if (Test-Sql "EXISTS (SELECT 1 FROM sys.sql_logins WHERE name = 'sa' AND is_disabled = 1)") {
+    Invoke-Sql 'ALTER LOGIN sa ENABLE' | Out-Null; Set-Changed 'sa enabled'
+}
+if (-not (Test-Sql "EXISTS (SELECT 1 FROM sys.sql_logins WHERE name = 'sa' AND PWDCOMPARE(N'$(Q $m.sa_password)', password_hash) = 1 AND is_policy_checked = 0)")) {
+    Invoke-Sql "ALTER LOGIN sa WITH PASSWORD = N'$(Q $m.sa_password)', CHECK_POLICY = OFF" | Out-Null; Set-Changed 'sa password'
+}
+$loginMode = (Get-ItemProperty "HKLM:\Software\Microsoft\Microsoft SQL Server\$ver.$instance\MSSQLServer").LoginMode
+if ($loginMode -ne 2) {
+    Invoke-Sql "EXEC xp_instance_regwrite N'HKEY_LOCAL_MACHINE', N'Software\Microsoft\MSSQLServer\MSSQLServer', N'LoginMode', REG_DWORD, 2" | Out-Null
+    Set-Changed 'SQL and Windows logins'
+    $restart = $true
+}
+if (-not $joined) {
+    if ($restart) { Wait-Sql }
+    Write-Step 'the domain logins wait for the join'
+    Complete-Phase
+    return
+}
+
 # --- Logins and grants ---------------------------------------------------------------------------------
-foreach ($admin in @($m.sysadmins)) {
+# The service account is a sysadmin, as setup's SQLSYSADMINACCOUNTS made it under GOAD.
+foreach ($admin in @($netbiosAccount) + @($m.sysadmins)) {
     if (-not (Test-Sql "EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$(Q $admin)')")) {
         Invoke-Sql "CREATE LOGIN [$admin] FROM WINDOWS" | Out-Null; Set-Changed "login $admin"
     }
@@ -137,19 +195,6 @@ foreach ($e in Get-Entries $m.executeasuser) {
 }
 if (Get-Entries $m.linked_servers) { throw 'linked servers are not supported by this script (GOAD-Light has none)' }
 
-# --- sa, and SQL logins allowed ------------------------------------------------------------------------
-if (Test-Sql "EXISTS (SELECT 1 FROM sys.sql_logins WHERE name = 'sa' AND is_disabled = 1)") {
-    Invoke-Sql 'ALTER LOGIN sa ENABLE' | Out-Null; Set-Changed 'sa enabled'
-}
-if (-not (Test-Sql "EXISTS (SELECT 1 FROM sys.sql_logins WHERE name = 'sa' AND PWDCOMPARE(N'$(Q $m.sa_password)', password_hash) = 1 AND is_policy_checked = 0)")) {
-    Invoke-Sql "ALTER LOGIN sa WITH PASSWORD = N'$(Q $m.sa_password)', CHECK_POLICY = OFF" | Out-Null; Set-Changed 'sa password'
-}
-$loginMode = (Get-ItemProperty "HKLM:\Software\Microsoft\Microsoft SQL Server\$ver.$instance\MSSQLServer").LoginMode
-if ($loginMode -ne 2) {
-    Invoke-Sql "EXEC xp_instance_regwrite N'HKEY_LOCAL_MACHINE', N'Software\Microsoft\MSSQLServer\MSSQLServer', N'LoginMode', REG_DWORD, 2" | Out-Null
-    Set-Changed 'SQL and Windows logins'
-    $restart = $true
-}
 if ($restart) { Wait-Sql }
 
 Complete-Phase
