@@ -1,5 +1,5 @@
 ---
-# ansible-lint for GOAD-Light's playbooks (ansible/). CI runs it (.github/workflows/validate.yml).
+# ansible-lint for GOAD-Light's playbook (ansible/). CI runs it (.github/workflows/validate.yml).
 profile: production
 offline: true
 # Collections come from ansible/requirements_311.yml, installed beforehand (CI does).
@@ -7,11 +7,5 @@ exclude_paths:
   - .isoloom/
   - .github/
 skip_list:
-  # GOAD's roles share variables across playbooks under plain names (domain, domain_password, ...):
-  # prefixing them per role would change every role's interface.
-  - var-naming[no-role-prefix]
-  # GOAD's roles live in folders (settings/hostname, vulns/shares) that the playbooks name by path.
-  - role-name
-  - role-name[path]
   # PowerShell one-liners and URLs: breaking them would change the commands.
   - yaml[line-length]

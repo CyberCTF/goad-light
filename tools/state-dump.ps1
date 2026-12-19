@@ -42,14 +42,19 @@ $script:sections = [ordered]@{}
 
 function Add-Line([string]$Section, [string]$Item, [string]$Detail = '') {
     if (-not $script:sections.Contains($Section)) { $script:sections[$Section] = New-Object System.Collections.Generic.List[string] }
+    # Names made per install: a DC's or domain's GUID in _msdcs records, the session suffix of
+    # per-user services (CDPUserSvc_5eea6).
+    if ($Section -eq 'dns server') { $Item = $Item -replace '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', '<guid>' }
+    if ($Section -like 'services*') { $Item = $Item -replace '_[0-9a-f]{4,6}$', '_<session>' }
     $line = "$Section | $Item"
     if ($Detail -ne '') { $line += " | $Detail" }
     $script:sections[$Section].Add((Format-Normal $line))
 }
 
-# Domain SIDs differ per install: keep the RID only.
+# Domain SIDs differ per install: keep the RID only (and nothing of a domain's own SID).
 function Format-Normal([string]$Text) {
     $Text = $Text -replace 'S-1-5-21-\d+-\d+-\d+-(\d+)', 'S-1-5-21-*-$1'
+    $Text = $Text -replace 'S-1-5-21-\d+-\d+-\d+(?![-\d])', 'S-1-5-21-*'
     return ($Text -replace '\s+$', '')
 }
 
@@ -243,6 +248,8 @@ function Add-RegistryKey([string]$Path, [string[]]$Names) {
     $all = @($p.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' } | ForEach-Object Name)
     foreach ($n in $(if ($Names) { $Names } else { $all })) {
         $v = if ($all -contains $n) { $p.$n } else { '(absent)' }
+        # The port MSSQL picked for itself at install: differs from one install to the next.
+        if ($n -eq 'TcpDynamicPorts' -and "$v" -match '^\d+$') { $v = '(a dynamic port)' }
         if ($v -is [array]) { $v = $v -join ',' }
         if ($v -is [byte[]]) { $v = [BitConverter]::ToString($v) }
         Add-Line 'registry' "$Path\$n" "$v"
@@ -413,10 +420,19 @@ if ($isDc) {
     }
 
     Invoke-Section 'ad groups' {
+        # Another domain's member is stored either as a foreign security principal or, inside the
+        # forest, by its DN: either way it is shown as DOMAIN\name.
+        $netbiosByRoot = @{}
+        foreach ($d in (Get-ADForest).Domains) {
+            try { $o = Get-ADDomain -Identity $d -Server $d; $netbiosByRoot[$o.DistinguishedName.ToLowerInvariant()] = $o.NetBIOSName } catch { }
+        }
         foreach ($g in Get-ADGroup -Filter * -Properties Description, ManagedBy, Members) {
-            # Members by name, with their domain for a foreign principal.
             $members = @($g.Members | ForEach-Object {
-                if ($_ -like 'CN=S-1-*,CN=ForeignSecurityPrincipals,*') { Resolve-Sid ((($_ -split ',', 2)[0]) -replace '^CN=', '') } else { ($_ -split ',', 2)[0] -replace '^CN=', '' }
+                $name = ($_ -split ',', 2)[0] -replace '^CN=', ''
+                $memberRoot = ($_ -replace '^.*?(?=,DC=)', '').TrimStart(',').ToLowerInvariant()
+                if ($_ -like 'CN=S-1-*,CN=ForeignSecurityPrincipals,*') { Resolve-Sid $name }
+                elseif ($memberRoot -ne $root.ToLowerInvariant() -and $netbiosByRoot.ContainsKey($memberRoot)) { "$($netbiosByRoot[$memberRoot])\$name" }
+                else { $name }
             })
             Add-Line 'ad groups' $g.Name "dn $($g.DistinguishedName); scope $($g.GroupScope); category $($g.GroupCategory); managed by $(Get-Names $g.ManagedBy); description $($g.Description)"
             Add-Line 'ad groups' "$($g.Name) members" (Join-Sorted $members)
@@ -450,13 +466,19 @@ if ($isDc) {
             $objects += @(Get-ADUser -Filter * | ForEach-Object DistinguishedName)
             $objects += @(Get-ADGroup -Filter * | ForEach-Object DistinguishedName)
             $objects += @(Get-ADComputer -Filter * | ForEach-Object DistinguishedName)
-            $objects += @(Get-ADObject -SearchBase "CN=Policies,CN=System,$root" -SearchScope OneLevel -Filter * | ForEach-Object DistinguishedName)
+            $gpoNames = @{}
+            foreach ($g in Get-ADObject -SearchBase "CN=Policies,CN=System,$root" -SearchScope OneLevel -Filter * -Properties displayName) {
+                $objects += $g.DistinguishedName
+                if ($g.displayName -notin 'Default Domain Policy', 'Default Domain Controllers Policy') { $gpoNames[$g.DistinguishedName] = $g.displayName }
+            }
             foreach ($dn in $objects) {
                 $acl = Get-Acl -Path "AD:$dn"
                 $aces = @($acl.Access | Where-Object { -not $_.IsInherited } | ForEach-Object {
                     "$(Get-Identity $_.IdentityReference): $($_.AccessControlType) $($_.ActiveDirectoryRights) object $($_.ObjectType) inherited object $($_.InheritedObjectType) inheritance $($_.InheritanceType)"
                 })
                 $label = $dn -replace [regex]::Escape(",$root") + '$', ''
+                # A GPO the lab creates gets a new GUID each install: named by its display name.
+                if ($gpoNames.ContainsKey($dn)) { $label = "CN={$($gpoNames[$dn])},CN=Policies,CN=System" }
                 Add-Line 'ad acls' $label "owner $(Get-Identity $acl.Owner); protected $($acl.AreAccessRulesProtected)"
                 foreach ($a in $aces | Sort-Object -Unique) { Add-Line 'ad acls' "$label ace" $a }
             }
@@ -518,9 +540,13 @@ if ($isDc) {
         $fwd = Get-DnsServerForwarder
         Add-Line 'dns server' 'forwarders' "$(Join-Sorted $fwd.IPAddress.IPAddressToString); root hints $($fwd.UseRootHint)"
         Add-Line 'dns server' 'listen addresses' (Join-Sorted (Get-DnsServerSetting -All).ListeningIPAddress)
+        $natNet = @(Get-NetIPAddress -AddressFamily IPv4 -PrefixOrigin Dhcp -ErrorAction SilentlyContinue | ForEach-Object { ($_.IPAddress -split '\.')[0..2] -join '.' })[0]
+        if ($natNet) { $natNet = "$natNet." }
         foreach ($z in Get-DnsServerZone | Where-Object { $_.ZoneType -eq 'Primary' -and -not $_.IsReverseLookupZone -and -not $_.IsAutoCreated }) {
             foreach ($d in Get-DnsServerZoneDelegation -Name $z.ZoneName -ErrorAction SilentlyContinue) {
-                Add-Line 'dns server' "delegation $($z.ZoneName) $($d.ChildZoneName)" "$(Join-Sorted ($d.NameServer.RecordData.NameServer)); $(Join-Sorted ($d.IPAddress.RecordData.IPv4Address.IPAddressToString))"
+                # A NAT (DHCP) address the child DC registered is per install: shown as <nat>.
+                $glue = @($d.IPAddress.RecordData.IPv4Address.IPAddressToString | ForEach-Object { if ($natNet -and $_.StartsWith($natNet)) { '<nat>' } else { $_ } })
+                Add-Line 'dns server' "delegation $($z.ZoneName) $($d.ChildZoneName)" "$(Join-Sorted ($d.NameServer.RecordData.NameServer)); $(Join-Sorted $glue)"
             }
         }
     }
