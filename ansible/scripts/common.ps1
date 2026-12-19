@@ -139,6 +139,28 @@ function Wait-Until {
 # Whether a domain's DC serves LDAP: an anonymous read of its RootDSE (allowed without an account),
 # its naming context set. No credentials, so polling it can't count bad logons toward a lockout.
 # (PowerShell adapts DirectoryEntry: its own members are reached through psbase.)
+# The DC locator's answer for a domain (what a promotion or a join asks first), without credentials.
+function Test-DcLocator([string]$Domain) {
+    $out = & nltest.exe "/dsgetdc:$Domain" /force 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "nltest /dsgetdc:${Domain}: $(($out | Select-Object -Last 1))" }
+    return $true
+}
+
+# A DC just promoted doesn't advertise itself until DFS Replication has set up SYSVOL. DFSR's first
+# try after the restart often comes before the DC's own DNS answers, and it waits 5 minutes for the
+# next: asked to poll AD now (what dfsrdiag pollad does), it sets SYSVOL up within seconds.
+function Wait-DcAdvertising {
+    Wait-Until "this DC advertising (SYSVOL ready, DC locator)" -Minutes 20 -Every 10 {
+        $ready = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters').SysvolReady -eq 1
+        if (-not $ready) {
+            $config = Get-CimInstance -Namespace root\microsoftdfs -ClassName DfsrConfig -ErrorAction SilentlyContinue
+            if ($config) { $null = Invoke-CimMethod -InputObject $config -MethodName PollDsNow -ErrorAction SilentlyContinue }
+            throw 'SYSVOL not ready yet (asked DFS Replication to poll AD)'
+        }
+        Test-DcLocator $MyDomain
+    }
+}
+
 function Test-DomainLdap {
     param([string]$Server)
     $root = New-Object System.DirectoryServices.DirectoryEntry("LDAP://$Server/RootDSE", $null, $null, [System.DirectoryServices.AuthenticationTypes]::Anonymous)

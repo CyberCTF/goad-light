@@ -10,7 +10,7 @@
   ansible.builtin.include_tasks: phase.yml
   vars:
     goad_phase: promote
-    goad_ready: "{{ goad_ready_dc }}"
+    goad_ready: "{{ goad_ready_promoted }}"
 
 - name: Set the DNS server
   ansible.builtin.include_tasks: phase.yml

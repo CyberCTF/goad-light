@@ -7,6 +7,9 @@ goad_admin_password: "{{ lab.domains[goad_domain].domain_password }}"
 # Readiness after a restart: a DC once its domain answers, a member once its secure channel
 # to its domain is up, any other machine once it answers at all.
 goad_ready_dc: "Get-ADDomain | Out-Null"
+# After a promotion's restart: AD is running here. Whether the DC advertises itself is the next
+# phase's first wait (Wait-DcAdvertising), which can hurry it along; Get-ADDomain would only sit.
+goad_ready_promoted: "if ((Get-Service NTDS).Status -ne 'Running') { exit 1 }"
 goad_ready_member: "if ((nltest /sc_query:{{ goad_domain }} | Out-String) -notmatch 'NERR_Success') { exit 1 }"
 # What only the controller knows, for the scripts: run.json.
 goad_run:

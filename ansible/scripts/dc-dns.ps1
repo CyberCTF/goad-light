@@ -1,7 +1,10 @@
 # A DC's DNS server, right after its promotion's restart: it answers on the lab address only,
 # forwards to the lab's forwarder (no root hints). A child domain's DC also forwards its parent's
-# zone to the parent DC and starts AD Web Services on its own (GOAD issue 156).
+# zone to the parent DC and starts AD Web Services on its own (GOAD issue 156). It first waits for
+# the DC to advertise itself (Wait-DcAdvertising): every later phase, and every other machine, needs it.
 . "$PSScriptRoot\common.ps1"
+
+Wait-DcAdvertising
 
 $ip = $Run.ips.$HostKey
 $listen = @((Get-DnsServerSetting -All).ListeningIPAddress | ForEach-Object { "$_" })

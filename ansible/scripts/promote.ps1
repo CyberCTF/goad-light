@@ -43,9 +43,7 @@ if ((Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4) {
     Wait-Until "forest $parentDomain on $parentFqdn (DNS, LDAP, DC locator)" -Minutes 40 {
         Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$parentDomain" -Type SRV -DnsOnly -ErrorAction Stop | Out-Null
         if (-not (Test-DomainLdap $parentFqdn)) { return $false }
-        $out = & nltest.exe "/dsgetdc:$parentDomain" /force 2>&1
-        if ($LASTEXITCODE -ne 0) { throw "nltest /dsgetdc: $(($out | Select-Object -Last 1))" }
-        $true
+        Test-DcLocator $parentDomain
     }
 
     $newName = ($MyDomain -split '\.')[0]

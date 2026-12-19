@@ -23,9 +23,11 @@ if ($cs.PartOfDomain -and $cs.Domain -eq $MyDomain) {
 } else {
     $user = "$AdminUser@$MyDomain"
     $password = $Lab.domains.$MyDomain.domain_password
-    Wait-Until "domain $MyDomain (DNS, LDAP)" -Minutes 40 {
+    # The DC locator is what Add-Computer asks: DNS and LDAP answer before a new DC advertises itself.
+    Wait-Until "domain $MyDomain (DNS, LDAP, DC locator)" -Minutes 40 {
         Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$MyDomain" -Type SRV -DnsOnly -ErrorAction Stop | Out-Null
-        Test-DomainLdap $MyDomain
+        if (-not (Test-DomainLdap $MyDomain)) { return $false }
+        Test-DcLocator $MyDomain
     }
     # A DC that has just come up can still refuse a join for a short while (Netlogon, SYSVOL). Each
     # try may count as a bad logon (5 lock the account in this lab): 3 tries, a minute apart.
