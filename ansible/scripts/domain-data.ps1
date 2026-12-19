@@ -17,11 +17,16 @@ function Get-ByName {
 }
 
 # --- Password policy (GOAD: 5 tries, 5 characters, 5 minutes, no complexity) ----------------------
+# History and minimum age, which GOAD left alone, as its lab ended: Windows' defaults (24, 1 day) in
+# the forest root, the box's own local policy (0, 0) in a child domain. Left alone, the forest
+# root's came out as either, depending on how soon after the promotion this phase ran.
+$history = if ($isParent) { 24 } else { 0 }
+$minAge = if ($isParent) { '1.00:00:00' } else { '00:00:00' }
 $policy = Get-ADDefaultDomainPasswordPolicy -Identity $MyDomain
-$want = @{ LockoutThreshold = 5; MinPasswordLength = 5; LockoutDuration = '00:05:00'; LockoutObservationWindow = '00:05:00'; ComplexityEnabled = $false; ReversibleEncryptionEnabled = $false; MaxPasswordAge = '10675199.00:00:00' }
+$want = @{ LockoutThreshold = 5; MinPasswordLength = 5; LockoutDuration = '00:05:00'; LockoutObservationWindow = '00:05:00'; ComplexityEnabled = $false; ReversibleEncryptionEnabled = $false; MaxPasswordAge = '10675199.00:00:00'; PasswordHistoryCount = $history; MinPasswordAge = $minAge }
 $same = $policy.LockoutThreshold -eq 5 -and $policy.MinPasswordLength -eq 5 -and "$($policy.LockoutDuration)" -eq '00:05:00' -and
     "$($policy.LockoutObservationWindow)" -eq '00:05:00' -and -not $policy.ComplexityEnabled -and -not $policy.ReversibleEncryptionEnabled -and
-    $policy.MaxPasswordAge -eq [TimeSpan]::Parse('37201.00:00:00')
+    $policy.MaxPasswordAge -eq [TimeSpan]::Parse('37201.00:00:00') -and $policy.PasswordHistoryCount -eq $history -and $policy.MinPasswordAge -eq [TimeSpan]::Parse($minAge)
 if (-not $same) {
     Set-ADDefaultDomainPasswordPolicy -Identity $MyDomain -AuthType Negotiate @want
     Set-Changed 'password policy'
