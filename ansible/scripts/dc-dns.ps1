@@ -40,27 +40,45 @@ if ($Lab.domains.PSObject.Properties.Name -contains $parentDomain) {
     $rootDse = [ADSI]'LDAP://RootDSE'
     $config = "$($rootDse.configurationNamingContext)"
     $forestRoot = ("$($rootDse.rootDomainNamingContext)" -replace '^DC=', '') -replace ',DC=', '.'
-    Wait-Until "the configuration and schema partitions from $parentDomain" -Minutes 10 {
-        foreach ($nc in "CN=Schema,$config", $config) {
-            $null = Invoke-Native repadmin /syncall, $env:COMPUTERNAME, $nc, /e -Quiet
+    # Forest-wide partitions: a sync is asked as the forest root's domain admin (this DC's own
+    # domain admin has no replication rights on them; repadmin then fails with 8440, for good).
+    # Best effort: the DNS server's own start below is what the lab needs, so a pull that still
+    # fails after a few minutes is said, not fatal.
+    $root = Get-DomainAdminCredential $forestRoot
+    $auth = @("/u:$($root.UserName)", "/pw:$($root.GetNetworkCredential().Password)")
+    try {
+        Wait-Until "the configuration and schema partitions from $parentDomain" -Minutes 4 {
+            foreach ($nc in "CN=Schema,$config", $config) {
+                $p = Start-Process repadmin -ArgumentList (@('/syncall', $env:COMPUTERNAME, $nc, '/e') + $auth) -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:TEMP\goad-repadmin.out"
+                # The arguments carry a password: the error names the partition and the code only.
+                if ($p.ExitCode -ne 0) { throw "repadmin /syncall $nc exited with $($p.ExitCode)" }
+            }
+            $true
         }
-        $true
-    }
+    } catch {
+        Write-Step "WARNING: the partitions were not pulled, the DNS server's start will try: $($_.Exception.Message)"
+    } finally { Remove-Item "$env:TEMP\goad-repadmin.out" -Force -ErrorAction SilentlyContinue }
     $domainDp = "DomainDnsZones.$MyDomain"
     $forestDp = "ForestDnsZones.$forestRoot"
     $dnsReady = {
         $dp = @(Get-DnsServerDirectoryPartition | Where-Object { "$($_.Flags)" -notmatch 'Not-Enlisted' })
         ($dp.DirectoryPartitionName -contains $domainDp) -and ($dp.DirectoryPartitionName -contains $forestDp)
     }
-    if (-not (& $dnsReady)) {
-        Restart-Service -Name DNS -Force
-        Wait-Until "DNS partitions $domainDp and $forestDp" -Minutes 5 $dnsReady
-        Set-Changed "DNS server restarted: partitions $domainDp and $forestDp"
-    }
-    # The DNS server moves its domain's zone there as it creates the partition; in case it doesn't.
-    if ((Get-DnsServerZone -Name $MyDomain).ReplicationScope -ne 'Domain') {
-        Set-DnsServerPrimaryZone -Name $MyDomain -ReplicationScope Domain
-        Set-Changed "zone $MyDomain stored in $domainDp"
+    # Said, not fatal, if they don't come: the lab still runs (only the forest's _msdcs zone and
+    # ESC1's records may be missing on this DC), which is better than a lab that never finishes.
+    try {
+        if (-not (& $dnsReady)) {
+            Restart-Service -Name DNS -Force
+            Wait-Until "DNS partitions $domainDp and $forestDp" -Minutes 5 $dnsReady
+            Set-Changed "DNS server restarted: partitions $domainDp and $forestDp"
+        }
+        # The DNS server moves its domain's zone there as it creates the partition; in case it doesn't.
+        if ((Get-DnsServerZone -Name $MyDomain).ReplicationScope -ne 'Domain') {
+            Set-DnsServerPrimaryZone -Name $MyDomain -ReplicationScope Domain
+            Set-Changed "zone $MyDomain stored in $domainDp"
+        }
+    } catch {
+        Write-Step "WARNING: the DNS partitions are not ready, zone $MyDomain kept where it is: $($_.Exception.Message)"
     }
 }
 
