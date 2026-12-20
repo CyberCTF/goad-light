@@ -14,13 +14,14 @@
 #   dc01 (parent_dc)  machine > restart > promote (forest) > restart > dc-dns > settings >
 #                     domain-data > acls* > adcs > adcs-templates* > parent-child-dns (waits: north)
 #   dc02 (child_dc)   machine > restart > promote (waits: forest) > restart > dc-dns >
-#                     domain-data > acls* > settings > stored credential, autologon
+#                     domain-dns-partition** > domain-data > acls* > settings > stored
+#                     credential, autologon
 #   srv02 (member)    member-software (IIS, SSMS, MSSQL media) > settings > machine > restart >
 #                     mssql (install, engine as its virtual account) > member-join (waits: north) >
 #                     restart > member-domain (waits: north's users) > mssql (the domain's
 #                     service account, logins and grants)
-# (* in the foreground as the domain admin, as GOAD ran them.) Then the lab's own scripts (dc02's),
-# and every machine restarts once, as GOAD ends.
+# (* in the foreground as the domain admin, as GOAD ran them; ** as the forest's admin.) Then the
+# lab's own scripts (dc02's), and every machine restarts once, as GOAD ends.
 
 - name: Provision the lab's machines
   hosts: domain

@@ -43,7 +43,6 @@ if ($Lab.domains.PSObject.Properties.Name -contains $parentDomain) {
     $config = "$($rootDse.configurationNamingContext)"
     $forestRoot = ("$($rootDse.rootDomainNamingContext)" -replace '^DC=', '') -replace ',DC=', '.'
     $forestDp = "ForestDnsZones.$forestRoot"
-    $domainDp = "DomainDnsZones.$MyDomain"
     $enlisted = { param($Name) @(Get-DnsServerDirectoryPartition | Where-Object { "$($_.Flags)" -notmatch 'Not-Enlisted' }).DirectoryPartitionName -contains $Name }
     try {
         $parentDc = "$(([ADSI]"LDAP://$parentIp/RootDSE").dnsHostName)"
@@ -60,18 +59,7 @@ if ($Lab.domains.PSObject.Properties.Name -contains $parentDomain) {
     } catch {
         Write-Step "WARNING: the forest's partitions are not here yet, replication will bring them: $($_.Exception.Message)"
     }
-    # The domain's own DNS partition can only be made once the parent delegates this domain to
-    # this DC (9571 before), which the parent DC does at the end (parent-child-dns): tried once,
-    # its zone moved there if it came.
-    try {
-        if (-not (& $enlisted $domainDp)) { $null = Invoke-Native dnscmd ., /createbuiltindirectorypartitions, /domain -Quiet }
-        if ((& $enlisted $domainDp) -and (Get-DnsServerZone -Name $MyDomain).ReplicationScope -ne 'Domain') {
-            Set-DnsServerPrimaryZone -Name $MyDomain -ReplicationScope Domain
-            Set-Changed "zone $MyDomain stored in $domainDp"
-        }
-    } catch {
-        Write-Step "zone $MyDomain kept where it is: $domainDp can't be made yet ($($_.Exception.Message))"
-    }
+    # This domain's own DNS partition needs the forest's admin: domain-dns-partition, next.
 }
 
 Complete-Phase
