@@ -1,0 +1,12 @@
+{
+  "objectives": [
+    {
+      "key": "main",
+      "title": "Domain Admin of the forest",
+      "prompt": "Bring back the NT hash of the Administrator account of sevenkingdoms.local (32 hexadecimal characters, lowercase).",
+      "check": {
+        "flag_sha256": "a2655c870dc60ba0a3f02739575307083e5bfd51d288d38e7ecf839054101af2"
+      }
+    }
+  ]
+}
