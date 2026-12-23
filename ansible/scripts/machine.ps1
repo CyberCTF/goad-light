@@ -1,6 +1,7 @@
 # Every machine, first: what must be in place before its first restart. Keyboard layouts, the
-# local Administrator, the time a service has to start, Windows Update (off on the DCs), the DCs' AD DS binaries and their NAT
-# adapter kept out of DNS, then the hostname. Ends with whether a restart is due.
+# local Administrator, the time a service has to start, Windows Update (off on the DCs), the DCs'
+# AD DS binaries and their NAT adapter kept out of DNS, then the hostname. Ends with whether a
+# restart is due.
 . "$PSScriptRoot\common.ps1"
 
 $reboot = $false
