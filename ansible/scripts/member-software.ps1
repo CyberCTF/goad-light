@@ -137,12 +137,6 @@ if ($groups -contains 'iis') {
 New-Directory 'C:\tmp'
 Copy-LabFile "$GoadRoot\files\GOAD.png" 'C:\tmp\GOAD.png'
 
-# --- Three minutes for a service to start, not Windows' 30 seconds -----------------------------------
-# At a restart with every machine booting off one hard disk, MSSQL took longer than 30 seconds to
-# answer and Windows gave it up (7009): the lab came up without it. Read at boot, so from the
-# restart this phase leads to.
-if ($groups -contains 'mssql') { Set-RegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control' 'ServicesPipeTimeout' 180000 'DWord' }
-
 # --- MSSQL's configuration file, byte for byte what GOAD's template renders -------------------------
 if ($groups -contains 'mssql') {
     $svc = "$MyDomain\$($mssql.svcaccount)"
