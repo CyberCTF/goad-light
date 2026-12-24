@@ -25,6 +25,41 @@ $download = {
     Move-Item -LiteralPath "$dest.part" -Destination $dest -Force
     "downloaded $dest"
 }
+# SSMS from its installer. An install can fail once on a busy disk (1335: a cabinet read as corrupt,
+# though the installer had just verified it), so it gets three tries. A try that fails is rolled back
+# all but the SQL drivers, which stay installed while their packages leave the installer's cache;
+# the next try sees them present and doesn't fetch the packages again. MSSQL's setup then fails
+# on them (1706), so they are looked for however SSMS came to be installed, and a repair puts them back.
+$installSsms = {
+    param($dest)
+    $installed = {
+        param($name)
+        Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like $name }
+    }
+    $orphans = {
+        foreach ($driver in @(& $installed 'Microsoft O*DB* Driver*for SQL Server*')) {
+            if ($driver.InstallSource -like '*\Package Cache\*' -and -not (Test-Path -Path (Join-Path $driver.InstallSource '*.msi'))) { $driver.DisplayName }
+        }
+    }
+    if (-not (& $installed 'Microsoft SQL Server Management Studio*')) {
+        for ($try = 1; ; $try++) {
+            $p = Start-Process -FilePath $dest -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+            if ($p.ExitCode -in 0, 3010) { break }
+            if ($try -ge 3) { throw "SSMS installer exited with $($p.ExitCode), $try times" }
+            Start-Sleep -Seconds 60
+        }
+        "SSMS (exit $($p.ExitCode), try $try)"
+    }
+    $missing = @(& $orphans)
+    if ($missing) {
+        $p = Start-Process -FilePath $dest -ArgumentList '/repair', '/quiet', '/norestart' -Wait -PassThru
+        if ($p.ExitCode -notin 0, 3010) { throw "SSMS repair exited with $($p.ExitCode)" }
+        $still = @(& $orphans)
+        if ($still) { throw "SSMS repair left no package for $($still -join ', ')" }
+        "SSMS repaired: the packages of $($missing -join ', ') are back"
+    }
+}
 $jobs = @()
 $modules = Start-PsModuleJob
 if ($groups -contains 'mssql_ssms') {
@@ -34,12 +69,7 @@ if ($groups -contains 'mssql_ssms') {
         $ErrorActionPreference = 'Stop'
         $dest = $using:dest
         & ([scriptblock]::Create($using:download)) $using:ssmsUrl $dest
-        $ssms = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -like 'Microsoft SQL Server Management Studio*' }
-        if ($ssms) { return }
-        $p = Start-Process -FilePath $dest -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
-        if ($p.ExitCode -notin 0, 3010) { throw "SSMS installer exited with $($p.ExitCode)" }
-        "SSMS (exit $($p.ExitCode))"
+        & ([scriptblock]::Create($using:installSsms)) $dest
     }
 }
 if ($groups -contains 'mssql') {

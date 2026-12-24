@@ -1,6 +1,7 @@
 # Every machine, first: what must be in place before its first restart. Keyboard layouts, the
-# local Administrator, Windows Update (off on the DCs), the DCs' AD DS binaries and their NAT
-# adapter kept out of DNS, then the hostname. Ends with whether a restart is due.
+# local Administrator, the time a service has to start, Windows Update (off on the DCs), the DCs'
+# AD DS binaries and their NAT adapter kept out of DNS, then the hostname. Ends with whether a
+# restart is due.
 . "$PSScriptRoot\common.ps1"
 
 $reboot = $false
@@ -31,6 +32,12 @@ if (-not $isPromoted) {
     }
     if ($admin.PasswordExpires) { Set-LocalUser -Name Administrator -PasswordNeverExpires $true; Set-Changed 'Administrator password never expires' }
 }
+
+# Three minutes for a service to start, not Windows' 30 seconds. With every machine at work on one
+# hard disk, a service took longer to answer after a restart and Windows gave it up (7009): MSSQL on
+# srv02, DFS Replication on a DC just promoted (no SYSVOL, so no domain). Read at boot: from this
+# phase's restart on.
+Set-RegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control' 'ServicesPipeTimeout' 180000 'DWord'
 
 # Windows Update off on the DCs (the no_update group), as GOAD's noupdate.ps1 does.
 if ($isDc) {

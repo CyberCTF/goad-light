@@ -164,11 +164,13 @@ function Test-DcLocator([string]$Domain) {
 
 # A DC just promoted doesn't advertise itself until DFS Replication has set up SYSVOL. DFSR's first
 # try after the restart often comes before the DC's own DNS answers, and it waits 5 minutes for the
-# next: asked to poll AD now (what dfsrdiag pollad does), it sets SYSVOL up within seconds.
+# next: asked to poll AD now (what dfsrdiag pollad does), it sets SYSVOL up within seconds. Nothing
+# starts it again when Windows gave it up at the restart: started here when it is stopped.
 function Wait-DcAdvertising {
     Wait-Until "this DC advertising (SYSVOL ready, DC locator)" -Minutes 20 -Every 10 {
         $ready = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters').SysvolReady -eq 1
         if (-not $ready) {
+            if ((Get-Service DFSR).Status -eq 'Stopped') { Start-Service DFSR; Set-Changed 'DFS Replication started (it was stopped)' }
             $config = Get-CimInstance -Namespace root\microsoftdfs -ClassName DfsrConfig -ErrorAction SilentlyContinue
             if ($config) { $null = Invoke-CimMethod -InputObject $config -MethodName PollDsNow -ErrorAction SilentlyContinue }
             throw 'SYSVOL not ready yet (asked DFS Replication to poll AD)'

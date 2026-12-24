@@ -95,3 +95,27 @@
         # restart that long.
         ansible_winrm_read_timeout_sec: 60
         ansible_winrm_operation_timeout_sec: 50
+
+    # A lab said to be up has its MSSQL up: its service answers on TCP 1433, started here if the
+    # restart left it stopped.
+    - name: Wait for MSSQL to answer after the restart
+      ansible.windows.win_powershell:
+        parameters:
+          Service: "{{ 'MSSQLSERVER' if goad_run.sql_instance == 'MSSQLSERVER' else 'MSSQL$' + goad_run.sql_instance }}"
+        script: |
+          param([string]$Service)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $deadline = (Get-Date).AddMinutes(10)
+          while ($true) {
+              try {
+                  if ((Get-Service -Name $Service).Status -eq 'Stopped') { Start-Service -Name $Service; $Ansible.Changed = $true }
+                  $tcp = New-Object Net.Sockets.TcpClient
+                  try { $tcp.Connect('127.0.0.1', 1433) } finally { $tcp.Dispose() }
+                  break
+              } catch {
+                  if ((Get-Date) -gt $deadline) { throw "$Service doesn't answer on TCP 1433: $($_.Exception.Message)" }
+                  Start-Sleep -Seconds 5
+              }
+          }
+      when: "'mssql' in group_names"
