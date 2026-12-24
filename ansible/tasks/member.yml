@@ -30,6 +30,10 @@
     ansible_become_user: "{{ ansible_user }}"
     ansible_become_password: "{{ ansible_password }}"
   register: goad_mssql_local
+  # PowerShell itself can die before the script says anything (phase.yml says why): run it again.
+  until: goad_mssql_local.host_out is defined
+  retries: 3
+  delay: 30
   when: "'mssql' in group_names"
 
 - name: Show what the MSSQL install did
@@ -61,6 +65,10 @@
     ansible_become_password: "{{ goad_admin_password }}"
     ansible_become_flags: logon_type=new_credentials logon_flags=netcredentials_only
   register: goad_mssql
+  # PowerShell itself can die before the script says anything (phase.yml says why): run it again.
+  until: goad_mssql.host_out is defined
+  retries: 3
+  delay: 30
   when: "'mssql' in group_names"
 
 - name: Show what the MSSQL phase did

@@ -30,6 +30,10 @@
     ansible_become_user: "{{ goad_forest }}\\{{ admin_user }}"
     ansible_become_password: "{{ lab.domains[goad_forest].domain_password }}"
   register: goad_domain_dns_partition
+  # PowerShell itself can die before the script says anything (phase.yml says why): run it again.
+  until: goad_domain_dns_partition.host_out is defined
+  retries: 3
+  delay: 30
 
 - name: "Show what this step did: domain-dns-partition"
   ansible.builtin.debug:

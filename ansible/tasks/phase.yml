@@ -4,12 +4,19 @@
 # open for its whole length (a dropped one would leave Ansible waiting on a result that never
 # comes). The controller polls every 5 s, showing the phase's last line, and fails at once when
 # the script's process is gone without a result.
+#
+# A machine still busy after a big install (.NET compiling its libraries, on a slow disk) can crash
+# PowerShell itself as a step launches (clr.dll, 0x80131506), with no output at all. That says
+# nothing about the script, and every script can run twice: it is launched again.
 - name: "Start phase {{ goad_phase }}"
   ansible.windows.win_powershell:
     script: "& '{{ goad_root }}\\scripts\\{{ goad_phase }}.ps1'"
   async: "{{ goad_phase_budget | default(3600) }}"
   poll: 0
   register: goad_job
+  until: goad_job.ansible_job_id is defined
+  retries: 3
+  delay: 30
 
 - name: "Wait for phase {{ goad_phase }}"
   ansible.windows.win_powershell:
